@@ -1,6 +1,6 @@
-pub mod core;
-pub mod crypto;
-pub mod p2p;
+mod core;
+mod crypto;
+mod p2p;
 
 use core::blockchain::Blockchain;
 

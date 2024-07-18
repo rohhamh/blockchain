@@ -43,7 +43,7 @@ impl Block {
         Block {
             transactions: vec![genesis_transaction],
             header: Header {
-                timestamp: chrono::DateTime::parse_from_rfc3339("`2024-07-18T13:44:18")
+                timestamp: chrono::DateTime::parse_from_rfc3339("2024-07-18T13:44:18+03:30")
                     .unwrap()
                     .timestamp_millis() as u128,
                 prev_block_hash: [0; 32],
