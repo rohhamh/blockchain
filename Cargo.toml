@@ -1,0 +1,11 @@
+[package]
+name = "blockchain"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rand = "*"
+ed25519-dalek = { version = "2.1.1", features = ["pem", "pkcs8"] }
+libp2p = "0.53.2"
+hex = "0.4.3"
+chrono = "0.4.38"
