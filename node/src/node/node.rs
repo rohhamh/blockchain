@@ -6,7 +6,7 @@ use tokio::{
     select,
 };
 
-use crate::network;
+use crate::{network, api};
 use libcore::{blockchain::Blockchain, crypto::keypair};
 
 pub async fn bootstrap(listen_ip: String, listen_port: String) -> Result<(), Box<dyn Error>> {
@@ -24,6 +24,10 @@ pub async fn bootstrap(listen_ip: String, listen_port: String) -> Result<(), Box
                 .unwrap(),
         )
         .unwrap();
+
+    tokio::spawn(async {
+        api::start().await
+    });
 
     let mut stdin = io::BufReader::new(io::stdin()).lines();
 

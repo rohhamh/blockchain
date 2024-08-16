@@ -8,3 +8,24 @@ chrono = "0.4.38"
 ed25519-dalek = { version = "2.1.1", features = ["pem"] }
 hex = "0.4.3"
 rand = "0.8.5"
+libp2p = { version = "0.53.2", features = [
+    "tcp",
+    "tls",
+    "dns",
+    "async-std",
+    "noise",
+    "yamux",
+    "websocket",
+    "ping",
+    "macros",
+    "gossipsub",
+    "mdns",
+    "tokio",
+] }
+tokio = { version = "1.39.2", features = [
+    "io-std",
+    "macros",
+    "net",
+    "rt",
+    "rt-multi-thread",
+] }

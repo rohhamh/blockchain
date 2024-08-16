@@ -22,7 +22,7 @@ pub struct Swarm(pub libp2p::Swarm<Behaviour>);
 impl Swarm {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         let swarm = libp2p::SwarmBuilder::with_new_identity()
-            .with_async_std()
+            .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
                 libp2p::tls::Config::new,
@@ -127,6 +127,7 @@ impl Swarm {
         }
     }
 }
+
 fn print_type_of<T>(_: &T, info: &str) {
     println!("{info}: {}", std::any::type_name::<T>());
 }
