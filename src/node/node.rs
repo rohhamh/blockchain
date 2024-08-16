@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use libp2p::{futures::StreamExt, swarm::SwarmEvent, Multiaddr};
+use libp2p::futures::StreamExt;
 use tokio::{
     io::{self, AsyncBufReadExt},
     select,
