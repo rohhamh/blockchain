@@ -18,9 +18,10 @@ pub async fn bootstrap(
 
     let blockchain = Blockchain::new();
 
-    let mut swarm = network::p2p::launch::get_swarm().unwrap();
-    let topic = network::p2p::launch::set_topic(&mut swarm, "test-net")?;
+    let mut swarm = network::p2p::launch::MySwarm::new()?;
+    let topic = swarm.set_topic("test-net")?;
     swarm
+        .0
         .listen_on(
             format!("/ip4/{}/tcp/{}", listen_ip, listen_port)
                 .parse()
@@ -33,13 +34,11 @@ pub async fn bootstrap(
     loop {
         select! {
             Ok(Some(line)) = stdin.next_line() => {
-                if let Err(e) = swarm
-                    .behaviour_mut().gossipsub
-                    .publish(topic.clone(), line.as_bytes()) {
+                if let Err(e) = swarm.publish(&topic, line.as_bytes()) {
                     println!("Publish error: {e:?}");
                 }
             }
-            event = swarm.select_next_some() => network::p2p::launch::event_handler(&mut swarm, event)
+            event = swarm.0.select_next_some() => swarm.handle_event(event)
         }
     }
 }
