@@ -6,12 +6,10 @@ use tokio::{
     select,
 };
 
-use crate::{core::blockchain::Blockchain, crypto::keypair, network};
+use crate::network;
+use libcore::{blockchain::Blockchain, crypto::keypair};
 
-pub async fn bootstrap(
-    listen_ip: String,
-    listen_port: String,
-) -> Result<(), Box<dyn Error>> {
+pub async fn bootstrap(listen_ip: String, listen_port: String) -> Result<(), Box<dyn Error>> {
     let keypair = keypair::generate_keypair();
 
     let blockchain = Blockchain::new();

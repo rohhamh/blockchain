@@ -1,0 +1,10 @@
+[package]
+name = "core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+chrono = "0.4.38"
+ed25519-dalek = { version = "2.1.1", features = ["pem"] }
+hex = "0.4.3"
+rand = "0.8.5"

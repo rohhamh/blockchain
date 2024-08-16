@@ -1,6 +1,4 @@
 pub mod cli;
-pub mod core;
-pub mod crypto;
 pub mod network;
 pub mod node;
 
