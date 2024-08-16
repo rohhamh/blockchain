@@ -11,14 +11,12 @@ use crate::{core::blockchain::Blockchain, crypto::keypair, network};
 pub async fn bootstrap(
     listen_ip: String,
     listen_port: String,
-    peer_ip: String,
-    peer_port: String,
 ) -> Result<(), Box<dyn Error>> {
     let keypair = keypair::generate_keypair();
 
     let blockchain = Blockchain::new();
 
-    let mut swarm = network::p2p::launch::MySwarm::new()?;
+    let mut swarm = network::p2p::Swarm::new()?;
     let topic = swarm.set_topic("test-net")?;
     swarm
         .0

@@ -15,9 +15,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     bootstrap(
         args.listen_ip,
         args.port,
-        args.peer_ip.unwrap_or(cli::DEFAULT_LISTEN_IP.to_string()),
-        args.peer_port
-            .unwrap_or(cli::DEFAULT_LISTEN_PORT.to_string()),
     ).await?;
     Ok(())
 }

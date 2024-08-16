@@ -7,8 +7,4 @@ pub struct Args {
     pub listen_ip: String,
     #[arg(short, long, default_value_t = String::from(super::DEFAULT_LISTEN_PORT))]
     pub port: String,
-    #[arg(long)]
-    pub peer_ip: Option<String>,
-    #[arg(long)]
-    pub peer_port: Option<String>,
 }

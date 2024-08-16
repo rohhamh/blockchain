@@ -3,7 +3,6 @@ use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
     mdns,
     swarm::{NetworkBehaviour, SwarmEvent},
-    Swarm,
 };
 use std::{
     error::Error,
@@ -18,9 +17,9 @@ pub struct Behaviour {
     pub mdns: mdns::tokio::Behaviour,
 }
 
-pub struct MySwarm(pub Swarm<Behaviour>);
+pub struct Swarm(pub libp2p::Swarm<Behaviour>);
 
-impl MySwarm {
+impl Swarm {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         let swarm = libp2p::SwarmBuilder::with_new_identity()
             .with_async_std()
@@ -56,7 +55,7 @@ impl MySwarm {
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
             .build();
 
-        Ok(MySwarm(swarm))
+        Ok(Swarm(swarm))
     }
 
     pub fn set_topic(
@@ -107,42 +106,27 @@ impl MySwarm {
                     String::from_utf8_lossy(&message.data),
                 )
             }
-            SwarmEvent::IncomingConnection {
-                connection_id: _,
-                local_addr: _,
-                send_back_addr,
-            } => println!("Incoming Connection from {send_back_addr}"),
+            SwarmEvent::IncomingConnection { send_back_addr, .. } => {
+                println!("Incoming Connection from {send_back_addr}")
+            }
             SwarmEvent::ConnectionClosed {
-                peer_id: _,
-                connection_id: _,
-                endpoint:
-                    ConnectedPoint::Dialer {
-                        address,
-                        role_override: _,
-                    },
-                num_established: _,
-                cause: _,
+                endpoint: ConnectedPoint::Dialer { address, .. },
+                ..
             } => println!("ConnectionClosed: {address}",),
             SwarmEvent::ConnectionEstablished {
-                peer_id: _,
-                connection_id: _,
-                endpoint:
-                    ConnectedPoint::Dialer {
-                        address,
-                        role_override: _,
-                    },
-                num_established: _,
-                concurrent_dial_errors: _,
-                established_in: _,
-            } => println!("ConnectionEstablished: {address}"),
+                endpoint: ConnectedPoint::Dialer { address, .. },
+                ..
+            } => {
+                println!("ConnectionEstablished: {address}");
+            }
             SwarmEvent::Behaviour(event) => println!("{event:?}"),
             x => {
-                println!("Event: {:?}", x);
-                print_type_of(&x);
+                println!("Unhandled event: {:?}", x);
+                print_type_of(&x, "Unhandled event type name");
             }
         }
     }
 }
-fn print_type_of<T>(_: &T) {
-    println!("{}", std::any::type_name::<T>());
+fn print_type_of<T>(_: &T, info: &str) {
+    println!("{info}: {}", std::any::type_name::<T>());
 }
