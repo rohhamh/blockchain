@@ -7,6 +7,7 @@ use libp2p::{
 use std::{
     error::Error,
     hash::{DefaultHasher, Hash, Hasher},
+    ops::{Deref, DerefMut},
     time::Duration,
 };
 use tokio::io;
@@ -18,6 +19,27 @@ pub struct Behaviour {
 }
 
 pub struct Swarm(pub libp2p::Swarm<Behaviour>);
+
+struct Topic(gossipsub::IdentTopic);
+
+impl From<String> for Topic {
+    fn from(topic_string: String) -> Self {
+        Topic(gossipsub::IdentTopic::new(topic_string))
+    }
+}
+
+impl Deref for Swarm {
+    type Target = libp2p::Swarm<Behaviour>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Swarm {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 
 impl Swarm {
     pub fn new() -> Result<Self, Box<dyn Error>> {
@@ -58,12 +80,12 @@ impl Swarm {
         Ok(Swarm(swarm))
     }
 
-    pub fn set_topic(
+    pub fn subscribe_to_topic(
         &mut self,
         topic: &str,
     ) -> Result<gossipsub::IdentTopic, Box<dyn std::error::Error>> {
         let topic = gossipsub::IdentTopic::new(topic);
-        self.0.behaviour_mut().gossipsub.subscribe(&topic)?;
+        self.behaviour_mut().gossipsub.subscribe(&topic)?;
         Ok(topic)
     }
 
@@ -72,10 +94,7 @@ impl Swarm {
         topic: &gossipsub::IdentTopic,
         data: &[u8],
     ) -> Result<gossipsub::MessageId, PublishError> {
-        self.0
-            .behaviour_mut()
-            .gossipsub
-            .publish(topic.clone(), data)
+        self.behaviour_mut().gossipsub.publish(topic.clone(), data)
     }
 
     pub fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
@@ -84,14 +103,13 @@ impl Swarm {
             SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Discovered(list))) => {
                 for (peer_id, _multiaddr) in list {
                     println!("mDNS discovered a new peer: {peer_id}");
-                    self.0.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+                    self.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
                 }
             }
             SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Expired(list))) => {
                 for (peer_id, _multiaddr) in list {
                     println!("mDNS discover peer has expired: {peer_id}");
-                    self.0
-                        .behaviour_mut()
+                    self.behaviour_mut()
                         .gossipsub
                         .remove_explicit_peer(&peer_id);
                 }
