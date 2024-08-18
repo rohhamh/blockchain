@@ -7,7 +7,10 @@ use tokio::{
     sync::mpsc,
 };
 
-use crate::{api, cli, network};
+use crate::{
+    api::{self, messages::Transaction},
+    cli, network,
+};
 use libcore::{blockchain::Blockchain, crypto::keypair};
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
@@ -27,7 +30,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         )
         .unwrap();
 
-    tokio::spawn(async { api::http::start("0", "31003", tx).await });
+    let mut http_handle = tokio::spawn(async { api::http::start("0", "31003", tx).await });
 
     let mut stdin = io::BufReader::new(io::stdin()).lines();
 
@@ -39,7 +42,24 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 }
             }
             event = swarm.select_next_some() => swarm.handle_event(event),
-            req = rx.recv() => println!("just got {req:?}!!")
+            msg = rx.recv() => if let Some(message) = msg {
+                match message {
+                    api::messages::Message::MakeTransaction(trx) => {
+                        if let Err(e) = swarm.publish(&topic, &trx.receiver) {
+                            println!("Publish error: {e:?}");
+                        };
+                    }
+                    api::messages::Message::String(_) => todo!(),
+                }
+            },
+            res = &mut http_handle => {
+                match res {
+                    Ok(_) => println!("Graceful exit of HTTP server"),
+                    Err(e) => panic!("HTTP server panic {e:?}"),
+                }
+                break;
+            }
         }
     }
+    Err("App exited".into())
 }

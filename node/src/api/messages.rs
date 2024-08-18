@@ -2,10 +2,10 @@ use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Transaction {
-    receiver: Vec<u8>,
-    amount: i128,
-    fee: i128,
-    data: Option<String>,
+    pub receiver: Vec<u8>,
+    pub amount: i128,
+    pub fee: i128,
+    pub data: Option<String>,
 }
 
 impl Transaction {
