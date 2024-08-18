@@ -2545,6 +2545,7 @@ dependencies = [
  "chrono",
  "clap",
  "core",
+ "hex",
  "libp2p",
  "serde",
  "tokio",
