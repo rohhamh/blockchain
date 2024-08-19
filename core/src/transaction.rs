@@ -1,4 +1,5 @@
 use super::blockchain::Blockchain;
+use super::crypto;
 
 type Hash = [u8; 32];
 
@@ -8,48 +9,31 @@ pub enum Version {
 }
 
 #[derive(Debug)]
-pub struct Input {
-    trx: Hash,
-    utxo: Option<Hash>,
-}
-
-impl Input {
-    pub fn new(trx: Hash, utxo: Option<Hash>) -> Self {
-        Input { trx, utxo }
-    }
-}
-
-#[derive(Debug)]
-pub struct Output {
-    value: u64,
-    destination: String,
-}
-
-impl Output {
-    pub fn new(v: u64, destination: String) -> Self {
-        Output {
-            value: v,
-            destination,
-        }
-    }
-}
-
-#[derive(Debug)]
 pub struct Transaction {
     version: Version,
+    nonce: u128,
+    amount: i128,
+    recipient: crypto::keypair::VerifyingKey,
+    data: Option<Vec<u8>>,
     hash: Hash,
-    inputs: Vec<Input>,
-    outputs: Vec<Output>,
 }
 
 impl Transaction {
-    pub fn new(version: Version, inputs: Vec<Input>, outputs: Vec<Output>) -> Self {
-        let hash: [u8; 32] = [0; 32];
+    pub fn new(
+        version: Version,
+        nonce: u128,
+        amount: i128,
+        recipient: crypto::keypair::VerifyingKey,
+        data: Option<Vec<u8>>,
+        hash: Hash,
+    ) -> Self {
         Transaction {
             version,
+            nonce,
+            amount,
+            recipient,
+            data,
             hash,
-            inputs,
-            outputs,
         }
     }
 

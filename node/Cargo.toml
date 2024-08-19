@@ -33,3 +33,4 @@ tokio = { version = "1.39.2", features = [
 axum = "0.7.5"
 serde = { version = "1.0.208", features = ["derive"] }
 hex = "0.4.3"
+bs58 = "0.5.1"

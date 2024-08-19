@@ -1,6 +1,7 @@
 use rand;
 
-use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey, VerifyingKey};
+use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey};
+pub use ed25519_dalek::VerifyingKey;
 
 #[derive(Debug)]
 pub struct Keypair {

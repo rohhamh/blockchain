@@ -1,4 +1,5 @@
 use chrono::{self};
+use ed25519_dalek::VerifyingKey;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::transaction::{self, Transaction, Version};
@@ -37,9 +38,15 @@ impl Block {
     }
 
     pub fn genesis() -> Self {
-        let input = transaction::Input::new([0; 32], None);
-        let output = transaction::Output::new(1, String::from("Test"));
-        let genesis_transaction = Transaction::new(Version::One, vec![input], vec![output]);
+        let recipient: &[u8; 32] = &[0; 32];
+        let genesis_transaction = Transaction::new(
+            Version::One,
+            0,
+            0,
+            VerifyingKey::from_bytes(recipient).unwrap(),
+            None,
+            [0; 32],
+        );
         Block {
             transactions: vec![genesis_transaction],
             header: Header {

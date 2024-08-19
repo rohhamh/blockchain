@@ -1,3 +1,5 @@
+use bs58;
+use libp2p::futures::channel::oneshot;
 use std::sync::Arc;
 
 use axum::{
@@ -45,25 +47,27 @@ async fn make_transaction(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<MakeTransaction>,
 ) -> Response {
-    let receiver = match hex::decode(payload.receiver) {
+    let recipient = match bs58::decode(payload.recipient).into_vec() {
         Ok(val) => val,
-        Err(_) => return (StatusCode::BAD_REQUEST, String::from("bad receiver")).into_response(),
+        Err(_) => return (StatusCode::BAD_REQUEST, "invalid recipient").into_response(),
     };
 
-    let trx = messages::Transaction::new(receiver, payload.amount, payload.fee, payload.data);
-    match state
-        .tx
-        .send(messages::Message::MakeTransaction(trx.clone()))
-        .await
-    {
-        Ok(_) => StatusCode::NO_CONTENT.into_response(),
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
+    let (send, rcv) = oneshot::channel();
+
+    let trx =
+        messages::Transaction::new(recipient, payload.amount, payload.fee, payload.data, send);
+    if let Err(err) = state.tx.send(messages::Message::MakeTransaction(trx)).await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+    }
+    match rcv.await {
+        Ok(val) => todo!(),
+        Err(_) => todo!(),
     }
 }
 
 #[derive(Deserialize)]
 struct MakeTransaction {
-    receiver: String,
+    recipient: String,
     amount: i128,
     fee: i128,
     data: Option<String>,

@@ -1,20 +1,30 @@
-use serde::Serialize;
+use std::error::Error;
 
-#[derive(Clone, Debug, Serialize)]
+use libp2p::futures::channel::oneshot;
+
+#[derive(Debug)]
 pub struct Transaction {
-    pub receiver: Vec<u8>,
+    pub recipient: Vec<u8>,
     pub amount: i128,
     pub fee: i128,
     pub data: Option<String>,
+    pub respond_to: oneshot::Sender<Result<(), Box<dyn Error>>>,
 }
 
 impl Transaction {
-    pub fn new(receiver: Vec<u8>, amount: i128, fee: i128, data: Option<String>) -> Self {
+    pub fn new(
+        recipient: Vec<u8>,
+        amount: i128,
+        fee: i128,
+        data: Option<String>,
+        respond_to: oneshot::Sender<Result<(), Box<dyn Error>>>,
+    ) -> Self {
         Transaction {
-            receiver,
+            recipient,
             amount,
             fee,
             data,
+            respond_to,
         }
     }
 }

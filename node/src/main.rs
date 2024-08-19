@@ -2,6 +2,7 @@ pub mod cli;
 pub mod network;
 pub mod node;
 pub mod api;
+pub mod messages;
 
 use clap::Parser;
 use node::node::bootstrap;
