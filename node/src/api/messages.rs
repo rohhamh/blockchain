@@ -8,7 +8,7 @@ pub struct Transaction {
     pub amount: i128,
     pub fee: i128,
     pub data: Option<String>,
-    pub respond_to: oneshot::Sender<Result<(), Box<dyn Error>>>,
+    pub message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
 }
 
 impl Transaction {
@@ -17,14 +17,14 @@ impl Transaction {
         amount: i128,
         fee: i128,
         data: Option<String>,
-        respond_to: oneshot::Sender<Result<(), Box<dyn Error>>>,
+        message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
     ) -> Self {
         Transaction {
             recipient,
             amount,
             fee,
             data,
-            respond_to,
+            message_channel,
         }
     }
 }

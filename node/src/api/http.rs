@@ -1,3 +1,4 @@
+use async_std::println;
 use bs58;
 use libp2p::futures::channel::oneshot;
 use std::sync::Arc;
@@ -57,11 +58,16 @@ async fn make_transaction(
     let trx =
         messages::Transaction::new(recipient, payload.amount, payload.fee, payload.data, send);
     if let Err(err) = state.tx.send(messages::Message::MakeTransaction(trx)).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+        return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
     }
     match rcv.await {
-        Ok(val) => todo!(),
-        Err(_) => todo!(),
+        Ok(val) => {
+            if let Err(v) = val {
+                return (StatusCode::BAD_REQUEST, v.to_string()).into_response();
+            }
+            (StatusCode::NO_CONTENT).into_response()
+        }
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR).into_response(),
     }
 }
 
