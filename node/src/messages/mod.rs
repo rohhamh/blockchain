@@ -1,24 +1,15 @@
-use crate::{api::messages::Message, network::p2p::Swarm};
+use crate::api::messages::Message;
 use libcore::{
     crypto::{
-        self,
         hash::{Digest, Sha3_256},
+        keypair::Keypair,
     },
-    transaction,
+    types::transaction,
 };
-use libp2p::gossipsub::{MessageId, PublishError};
 
-pub fn handle_incoming(
-    incoming: Message,
-    publiser: impl Fn(&[u8]) -> Result<MessageId, PublishError>,
-) {
+pub fn handle_incoming(incoming: Message, keypair: &mut Keypair, mut publish: impl FnMut(&[u8])) {
     match incoming {
         Message::MakeTransaction(message) => {
-            let hash: [u8; 32] = Sha3_256::new()
-                .chain_update(message.recipient.clone())
-                .finalize()
-                .into();
-
             if message.recipient.len() != 32 {
                 let error = Box::from("invalid recipient address");
                 let _ = message.message_channel.send(Err(error));
@@ -26,23 +17,27 @@ pub fn handle_incoming(
             }
 
             let data_bytes = message.data.map(|data| data.as_bytes().to_vec());
-            let trx = transaction::Transaction::new(
+            let mut txdata = transaction::TxData::new(
                 transaction::Version::One,
                 0,
                 message.amount,
-                crypto::keypair::VerifyingKey::from_bytes(
-                    message
-                        .recipient
-                        .as_slice()
-                        .try_into()
-                        .expect("Expected 32 byte value"),
-                )
-                .expect("Failed to parse recipient address"),
+                message
+                    .recipient
+                    .as_slice()
+                    .try_into()
+                    .expect("Expected 32 byte value"),
                 data_bytes,
-                hash,
+                None,
             );
+            let serialized_tx_data = libcore::encode::serialize(&txdata).expect("couldn't encode");
+            let signature = txdata.sign(&mut keypair.signing_key).unwrap();
+            let hash: [u8; 32] = Sha3_256::new().chain_update(signature).finalize().into();
+            let tx = transaction::Transaction::new(txdata, hash);
+            let serialized_tx = libcore::encode::serialize(&tx).expect("couldn't encode");
+
+            publish(&serialized_tx);
             let _ = message.message_channel.send(Ok(()));
         }
         Message::String(_) => todo!(),
-    };
+    }
 }

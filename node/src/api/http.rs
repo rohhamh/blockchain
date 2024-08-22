@@ -1,4 +1,3 @@
-use async_std::println;
 use bs58;
 use libp2p::futures::channel::oneshot;
 use std::sync::Arc;
@@ -6,12 +5,12 @@ use std::sync::Arc;
 use axum::{
     extract::State,
     http::StatusCode,
-    response::{IntoResponse, IntoResponseParts, Response},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tokio::sync::mpsc;
 
 use super::messages;
@@ -21,16 +20,14 @@ struct AppState {
     tx: mpsc::Sender<messages::Message>,
 }
 
-pub async fn start(address: &str, port: &str, tx: mpsc::Sender<messages::Message>) {
+pub async fn start(
+    listener: tokio::net::TcpListener,
+    tx: mpsc::Sender<messages::Message>,
+) {
     let app = Router::new()
         .route("/", get(root))
         .route("/make-transaction", post(make_transaction))
         .with_state(Arc::new(AppState { tx }));
-
-    let listener = tokio::net::TcpListener::bind(format!("{address}:{port}"))
-        .await
-        .unwrap();
-    println!("HTTP server listening on {address}:{port}");
 
     axum::serve(listener, app).await.unwrap();
 }

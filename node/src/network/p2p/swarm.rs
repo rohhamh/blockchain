@@ -1,3 +1,4 @@
+use libcore::crypto::keypair::Keypair;
 use libp2p::{
     core::ConnectedPoint,
     gossipsub::{self, PublishError, ValidationMode},
@@ -41,9 +42,20 @@ impl DerefMut for Swarm {
     }
 }
 
+trait IntoLibp2pKeypair {
+    #[allow(clippy::wrong_self_convention)]
+    fn into_libp2p_keypair(&mut self) -> libp2p::identity::Keypair;
+}
+
+impl IntoLibp2pKeypair for Keypair {
+    fn into_libp2p_keypair(&mut self) -> libp2p::identity::Keypair {
+        libp2p::identity::Keypair::ed25519_from_bytes(self.signing_key.to_bytes()).unwrap()
+    }
+}
+
 impl Swarm {
-    pub fn new() -> Result<Self, Box<dyn Error>> {
-        let swarm = libp2p::SwarmBuilder::with_new_identity()
+    pub fn new(identity: &mut Keypair) -> Result<Self, Box<dyn Error>> {
+        let swarm = libp2p::SwarmBuilder::with_existing_identity(identity.into_libp2p_keypair())
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),

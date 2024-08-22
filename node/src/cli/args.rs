@@ -3,8 +3,18 @@ use clap::Parser;
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 pub struct Args {
-    #[arg(short, long, default_value_t = String::from(super::DEFAULT_LISTEN_IP))]
-    pub listen_ip: String,
+    #[arg(short, long, default_value_t = String::from(super::DEFAULT_LISTEN_ADDRESS))]
+    pub listen_address: String,
+
     #[arg(short, long, default_value_t = String::from(super::DEFAULT_LISTEN_PORT))]
     pub port: String,
+
+    #[arg(long, default_value_t = String::from(super::DEFAULT_HTTP_LISTEN_ADDRESS))]
+    pub http_listen_address: String,
+
+    #[arg(long, default_value_t = String::from(super::DEFAULT_HTTP_LISTEN_PORT))]
+    pub http_listen_port: String,
+
+    #[arg(long, default_value_t = String::from(super::DEFAULT_NETWORK))]
+    pub network: String,
 }
