@@ -1,5 +1,6 @@
 use bs58;
 use libp2p::futures::channel::oneshot;
+use serde::Deserialize;
 use std::sync::Arc;
 
 use axum::{
@@ -10,20 +11,16 @@ use axum::{
     Json, Router,
 };
 
-use serde::Deserialize;
 use tokio::sync::mpsc;
 
-use super::messages;
+use super::types;
 
 #[derive(Debug)]
 struct AppState {
-    tx: mpsc::Sender<messages::Message>,
+    tx: mpsc::Sender<types::Message>,
 }
 
-pub async fn start(
-    listener: tokio::net::TcpListener,
-    tx: mpsc::Sender<messages::Message>,
-) {
+pub async fn start(listener: tokio::net::TcpListener, tx: mpsc::Sender<types::Message>) {
     let app = Router::new()
         .route("/", get(root))
         .route("/make-transaction", post(make_transaction))
@@ -35,7 +32,7 @@ pub async fn start(
 async fn root(State(state): State<Arc<AppState>>) -> &'static str {
     state
         .tx
-        .send(messages::Message::String("Helloo!!!!!".to_string()))
+        .send(types::Message::String("Helloo!!!!!".to_string()))
         .await
         .unwrap();
     "Hello from blockchain API!"
@@ -52,9 +49,8 @@ async fn make_transaction(
 
     let (send, rcv) = oneshot::channel();
 
-    let trx =
-        messages::Transaction::new(recipient, payload.amount, payload.fee, payload.data, send);
-    if let Err(err) = state.tx.send(messages::Message::MakeTransaction(trx)).await {
+    let trx = types::Transaction::new(recipient, payload.amount, payload.fee, payload.data, send);
+    if let Err(err) = state.tx.send(types::Message::MakeTransaction(trx)).await {
         return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
     }
     match rcv.await {
@@ -69,7 +65,7 @@ async fn make_transaction(
 }
 
 #[derive(Deserialize)]
-struct MakeTransaction {
+pub struct MakeTransaction {
     recipient: String,
     amount: i128,
     fee: i128,

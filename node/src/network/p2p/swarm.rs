@@ -1,4 +1,4 @@
-use libcore::crypto::keypair::Keypair;
+use libcore::{crypto::keypair::Keypair, encode};
 use libp2p::{
     core::ConnectedPoint,
     gossipsub::{self, PublishError, ValidationMode},
@@ -12,6 +12,8 @@ use std::{
     time::Duration,
 };
 use tokio::io;
+
+use crate::network::types::Message;
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -134,7 +136,14 @@ impl Swarm {
                 println!(
                     "Got message: '{}' with id: {id} from peer: {peer_id}",
                     String::from_utf8_lossy(&message.data),
-                )
+                );
+                let msg = match encode::deserialize::<Message>(&message.data) {
+                    Ok(val) => val,
+                    Err(_) => return,
+                };
+                match msg {
+                    Message::Transaction(tx) => println!("Tx Msg: {:?}", tx),
+                }
             }
             SwarmEvent::IncomingConnection { send_back_addr, .. } => {
                 println!("Incoming Connection from {send_back_addr}")

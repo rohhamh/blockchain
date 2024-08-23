@@ -2,19 +2,19 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use super::blockchain::Blockchain;
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none, Bytes};
 
 type Hash = [u8; 32];
 
-#[derive(Debug, Serialize, HashTrait)]
+#[derive(Debug, Serialize, Deserialize, HashTrait)]
 pub enum Version {
     One,
 }
 
 #[skip_serializing_none]
 #[serde_as]
-#[derive(Debug, Serialize, HashTrait)]
+#[derive(Debug, Serialize, Deserialize, HashTrait)]
 pub struct TxData {
     version: Version,
     nonce: u128,
@@ -52,7 +52,7 @@ impl TxData {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize,)]
 pub struct Transaction {
     inner: TxData,
     hash: Hash,

@@ -1,4 +1,4 @@
-use crate::api::messages::Message;
+use crate::api::types::Message;
 use libcore::{
     crypto::{
         hash::{Digest, Sha3_256},
@@ -29,7 +29,6 @@ pub fn handle_incoming(incoming: Message, keypair: &mut Keypair, mut publish: im
                 data_bytes,
                 None,
             );
-            let serialized_tx_data = libcore::encode::serialize(&txdata).expect("couldn't encode");
             let signature = txdata.sign(&mut keypair.signing_key).unwrap();
             let hash: [u8; 32] = Sha3_256::new().chain_update(signature).finalize().into();
             let tx = transaction::Transaction::new(txdata, hash);
