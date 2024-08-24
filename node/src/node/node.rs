@@ -1,11 +1,12 @@
 use std::error::Error;
 
+use libcore::types::transaction::Transaction;
 use libp2p::futures::StreamExt;
 use tokio::{select, sync::mpsc};
 
 use crate::messages::handle_incoming;
 use crate::{api, cli, network};
-use libcore::{types::blockchain::Blockchain, crypto::keypair};
+use libcore::{crypto::keypair, types::blockchain::Blockchain};
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let mut keypair = keypair::generate_keypair();

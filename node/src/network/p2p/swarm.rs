@@ -133,13 +133,15 @@ impl Swarm {
                 message_id: id,
                 message,
             })) => {
-                println!(
-                    "Got message: '{}' with id: {id} from peer: {peer_id}",
-                    String::from_utf8_lossy(&message.data),
-                );
                 let msg = match encode::deserialize::<Message>(&message.data) {
                     Ok(val) => val,
-                    Err(_) => return,
+                    Err(_) => {
+                        println!(
+                            "Got message: '{}' with id: {id} from peer: {peer_id}",
+                            String::from_utf8_lossy(&message.data),
+                        );
+                        return
+                    }
                 };
                 match msg {
                     Message::Transaction(tx) => println!("Tx Msg: {:?}", tx),

@@ -1,42 +1,28 @@
-use crate::api::types::Message;
+use crate::api::types::ApiMessage;
 use libcore::{
     crypto::{
         hash::{Digest, Sha3_256},
         keypair::Keypair,
     },
+    encode::serialize,
     types::transaction,
 };
+use crate::network::types::Message as NetworkMessage;
 
-pub fn handle_incoming(incoming: Message, keypair: &mut Keypair, mut publish: impl FnMut(&[u8])) {
+pub fn handle_incoming(incoming: ApiMessage, keypair: &mut Keypair, mut publish: impl FnMut(&[u8])) {
     match incoming {
-        Message::MakeTransaction(message) => {
+        ApiMessage::MakeTransaction(message) => {
             if message.recipient.len() != 32 {
                 let error = Box::from("invalid recipient address");
                 let _ = message.message_channel.send(Err(error));
                 return;
             }
+            let msg = NetworkMessage::from_api_message(message, keypair);
+            let serialized_msg = serialize(&msg).expect("couldn't encode");
+            publish(&serialized_msg);
 
-            let data_bytes = message.data.map(|data| data.as_bytes().to_vec());
-            let mut txdata = transaction::TxData::new(
-                transaction::Version::One,
-                0,
-                message.amount,
-                message
-                    .recipient
-                    .as_slice()
-                    .try_into()
-                    .expect("Expected 32 byte value"),
-                data_bytes,
-                None,
-            );
-            let signature = txdata.sign(&mut keypair.signing_key).unwrap();
-            let hash: [u8; 32] = Sha3_256::new().chain_update(signature).finalize().into();
-            let tx = transaction::Transaction::new(txdata, hash);
-            let serialized_tx = libcore::encode::serialize(&tx).expect("couldn't encode");
-
-            publish(&serialized_tx);
             let _ = message.message_channel.send(Ok(()));
         }
-        Message::String(_) => todo!(),
+        ApiMessage::String(_) => todo!(),
     }
 }

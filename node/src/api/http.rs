@@ -17,10 +17,10 @@ use super::types;
 
 #[derive(Debug)]
 struct AppState {
-    tx: mpsc::Sender<types::Message>,
+    tx: mpsc::Sender<types::ApiMessage>,
 }
 
-pub async fn start(listener: tokio::net::TcpListener, tx: mpsc::Sender<types::Message>) {
+pub async fn start(listener: tokio::net::TcpListener, tx: mpsc::Sender<types::ApiMessage>) {
     let app = Router::new()
         .route("/", get(root))
         .route("/make-transaction", post(make_transaction))
@@ -32,7 +32,7 @@ pub async fn start(listener: tokio::net::TcpListener, tx: mpsc::Sender<types::Me
 async fn root(State(state): State<Arc<AppState>>) -> &'static str {
     state
         .tx
-        .send(types::Message::String("Helloo!!!!!".to_string()))
+        .send(types::ApiMessage::String("Helloo!!!!!".to_string()))
         .await
         .unwrap();
     "Hello from blockchain API!"
@@ -50,7 +50,7 @@ async fn make_transaction(
     let (send, rcv) = oneshot::channel();
 
     let trx = types::Transaction::new(recipient, payload.amount, payload.fee, payload.data, send);
-    if let Err(err) = state.tx.send(types::Message::MakeTransaction(trx)).await {
+    if let Err(err) = state.tx.send(types::ApiMessage::MakeTransaction(trx)).await {
         return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
     }
     match rcv.await {

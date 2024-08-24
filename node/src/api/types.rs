@@ -1,15 +1,6 @@
 use std::error::Error;
 
 use libp2p::futures::channel::oneshot;
-use serde::Deserialize;
-
-#[derive(Deserialize)]
-pub struct MakeTransaction {
-    recipient: String,
-    amount: i128,
-    fee: i128,
-    data: Option<String>,
-}
 
 #[derive(Debug)]
 pub struct Transaction {
@@ -39,7 +30,7 @@ impl Transaction {
 }
 
 #[derive(Debug)]
-pub enum Message {
+pub enum ApiMessage {
     MakeTransaction(Transaction),
     String(String),
 }
