@@ -103,9 +103,10 @@ impl Swarm {
 
     pub fn publish(
         &mut self,
-        topic: &gossipsub::IdentTopic,
+        topic: &str,
         data: &[u8],
     ) -> Result<gossipsub::MessageId, PublishError> {
+        let topic = gossipsub::IdentTopic::new(topic);
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
     }
 

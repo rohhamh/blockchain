@@ -4,7 +4,7 @@ use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey};
 pub use ed25519_dalek::VerifyingKey;
 pub use ed25519_dalek::ed25519::signature::SignerMut as Signature;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Keypair {
     pub signing_key: SigningKey,
     pub verifying_key: VerifyingKey,
