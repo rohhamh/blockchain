@@ -1,5 +1,4 @@
 use std::error::Error;
-
 use libp2p::futures::channel::oneshot;
 
 #[derive(Debug)]

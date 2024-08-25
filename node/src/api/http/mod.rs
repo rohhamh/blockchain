@@ -29,11 +29,7 @@ pub async fn start(listener: tokio::net::TcpListener, tx: mpsc::Sender<types::Da
     axum::serve(listener, app).await.unwrap();
 }
 
-async fn root(State(state): State<Arc<AppState>>) -> &'static str {
-    //let msg = types::Data {
-    //    message: types::Message::String("Helloo!!!!!".to_string()),
-    //};
-    //state.tx.send(msg).await.unwrap();
+async fn root() -> &'static str {
     "Hello from blockchain API!"
 }
 
