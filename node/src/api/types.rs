@@ -33,7 +33,6 @@ impl From<Transaction> for TxData {
                 .try_into()
                 .expect("Expected 32 byte value"),
             value.data.map(|d| d.as_bytes().to_vec()),
-            None,
         )
     }
 }

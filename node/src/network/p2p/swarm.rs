@@ -112,20 +112,22 @@ impl Swarm {
     pub fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
         match event {
             SwarmEvent::NewListenAddr { address, .. } => println!("Listening on {address:?}"),
-            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Discovered(list))) => {
-                for (peer_id, _multiaddr) in list {
-                    println!("mDNS discovered a new peer: {peer_id}");
-                    self.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
+                mdns::Event::Discovered(list) => {
+                    for (peer_id, _multiaddr) in list {
+                        println!("mDNS discovered a new peer: {peer_id}");
+                        self.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+                    }
                 }
-            }
-            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Expired(list))) => {
-                for (peer_id, _multiaddr) in list {
-                    println!("mDNS discover peer has expired: {peer_id}");
-                    self.behaviour_mut()
-                        .gossipsub
-                        .remove_explicit_peer(&peer_id);
+                mdns::Event::Expired(list) => {
+                    for (peer_id, _multiaddr) in list {
+                        println!("mDNS discover peer has expired: {peer_id}");
+                        self.behaviour_mut()
+                            .gossipsub
+                            .remove_explicit_peer(&peer_id);
+                    }
                 }
-            }
+            },
             SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
                 propagation_source: peer_id,
                 message_id: id,
@@ -133,16 +135,19 @@ impl Swarm {
             })) => {
                 let msg = match encode::deserialize::<libcore::types::Message>(&message.data) {
                     Ok(val) => val,
-                    Err(_) => {
+                    Err(err) => {
                         println!(
-                            "Got message: '{}' with id: {id} from peer: {peer_id}",
+                            "Conversion error: {}\nGot message: '{}' with id: {id} from peer: {peer_id}",
+                            err,
                             String::from_utf8_lossy(&message.data),
                         );
                         return;
                     }
                 };
                 match msg {
-                    libcore::types::Message::Transaction(tx) => println!("Tx Msg: {:?}", tx),
+                    libcore::types::Message::Transaction(tx) => {
+                        let result = tx.verify();
+                    }
                     libcore::types::Message::Block(_) => todo!(),
                 }
             }

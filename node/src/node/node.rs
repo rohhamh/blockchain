@@ -5,12 +5,9 @@ use tokio::{select, sync::mpsc};
 
 use crate::{api, cli, network};
 use libcore::{
-    crypto::{
-        hash::{Digest, Sha3_256},
-        keypair,
-    },
+    crypto::keypair,
     encode::serialize,
-    types::{blockchain::Blockchain, transaction},
+    types::{blockchain::Blockchain, transaction, Message},
 };
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
@@ -25,16 +22,15 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
 
     let (tx, mut api_rx) = mpsc::channel(32);
 
-    let mut swarm = network::p2p::Swarm::new(&mut keypair)?;
-    let topic = swarm.subscribe_to_topic(&args.network)?;
+    let mut node = network::p2p::Swarm::new(&mut keypair)?;
+    let topic = node.subscribe_to_topic(&args.network)?;
 
-    swarm
-        .listen_on(
-            format!("/ip4/{}/tcp/{}", args.listen_address, args.port)
-                .parse()
-                .expect("swarm failed to parse given host and port"),
-        )
-        .expect("swarm failed to listen with given host and port");
+    node.listen_on(
+        format!("/ip4/{}/tcp/{}", args.listen_address, args.port)
+            .parse()
+            .expect("swarm failed to parse given host and port"),
+    )
+    .expect("swarm failed to listen with given host and port");
 
     let endpoint = format!("{}:{}", args.http_listen_address, args.http_listen_port);
     let listener = tokio::net::TcpListener::bind(endpoint.clone())
@@ -46,7 +42,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
 
     loop {
         select! {
-            event = swarm.select_next_some() => swarm.handle_event(event),
+            event = node.select_next_some() => node.handle_event(event),
             msg = api_rx.recv() => if let Some(message) = msg {
                 let result = api::validate::validate_api_message(&message);
                 if let Err(error) = result {
@@ -56,13 +52,23 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 }
                 match message.message {
                     api::types::Message::MakeTransaction(api_tx) => {
-                        let mut tx_data: transaction::TxData = (api_tx).into();
-                        let _ = tx_data.sign(&mut keypair.signing_key);
-                        let serialized_tx_data = &serialize(&tx_data).expect("couldn't encode");
-                        // TODO: save tx in cache
-                        // let hash: [u8; 32] = Sha3_256::new().chain_update(serialized_tx_data).finalize().into();
-                        // let tx = transaction::Transaction::new(tx_data, Some(hash));
-                        let _ = swarm.publish(&topic, serialized_tx_data);
+                        let mut tx = transaction::Transaction::new(api_tx.into(), None, None, None);
+                        if let Err(error) = tx.sign_and_update_and_set_sender(&mut keypair) {
+                            let _ = message.message_channel.send(Err(Box::from(error.to_string())));
+                            continue
+                        }
+                        if let Err(error) = tx.hash() {
+                            let _ = message.message_channel.send(Err(Box::from(error.to_string())));
+                            continue
+                        }
+                        let to_publish = match serialize(&Message::Transaction(tx)) {
+                            Ok(val) => val,
+                            Err(err) => {
+                                let _ = message.message_channel.send(Err(err));
+                                continue
+                            },
+                        };
+                        let _ = node.publish(&topic, &to_publish);
                     },
                     api::types::Message::String(_) => todo!(),
                 };

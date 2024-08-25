@@ -38,9 +38,8 @@ impl Block {
     }
 
     pub fn genesis() -> Self {
-        let recipient: &[u8; 32] = &[0; 32];
-        let tx = TxData::new(Version::One, 0, 0, [0; 32], None, Some([0; 64]));
-        let genesis_transaction = Transaction::new(tx, None);
+        let tx = TxData::new(Version::One, 0, 0, [0; 32], None);
+        let genesis_transaction = Transaction::new(tx, None, None, None);
         Block {
             transactions: vec![genesis_transaction],
             header: Header {
