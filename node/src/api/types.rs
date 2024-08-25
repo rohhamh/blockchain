@@ -8,7 +8,6 @@ pub struct Transaction {
     pub amount: i128,
     pub fee: i128,
     pub data: Option<String>,
-    pub message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
 }
 
 impl Transaction {
@@ -17,20 +16,24 @@ impl Transaction {
         amount: i128,
         fee: i128,
         data: Option<String>,
-        message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
     ) -> Self {
         Transaction {
             recipient,
             amount,
             fee,
             data,
-            message_channel,
         }
     }
 }
 
 #[derive(Debug)]
-pub enum ApiMessage {
+pub struct Data {
+    pub message: Message,
+    pub message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
+}
+
+#[derive(Debug)]
+pub enum Message {
     MakeTransaction(Transaction),
     String(String),
 }

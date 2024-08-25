@@ -35,9 +35,9 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(endpoint.clone())
         .await
         .expect("http-server failed to listen on given host and port");
+    println!("HTTP server listening on {}", endpoint);
 
     let mut http_server = tokio::spawn(api::http::start(listener, tx));
-    println!("HTTP server listening on {}", endpoint);
 
     loop {
         select! {

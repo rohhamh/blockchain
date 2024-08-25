@@ -2,14 +2,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::types::Message as ApiMessage;
 
-use libcore::{crypto::{hash::{Digest, Sha3_256}, keypair::Keypair}, types::transaction};
+use libcore::{
+    crypto::{
+        hash::{Digest, Sha3_256},
+        keypair::Keypair,
+    },
+    types::transaction,
+};
 type Transaction = libcore::types::transaction::Transaction;
 
 impl Message {
-    pub fn from_api_message(value: ApiMessage, keypair: &mut Keypair) -> Self {
+    pub fn from_api_message(value: &ApiMessage, keypair: &mut Keypair) -> Self {
         match value {
             ApiMessage::MakeTransaction(message) => {
-                let data_bytes = message.data.map(|data| data.as_bytes().to_vec());
+                let data_bytes = message.data.clone().map(|data| data.as_bytes().to_vec());
                 let mut txdata = transaction::TxData::new(
                     transaction::Version::One,
                     0,
