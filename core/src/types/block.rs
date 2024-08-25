@@ -1,9 +1,10 @@
 use chrono::{self};
+use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::transaction::{Transaction, TxData, Version};
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Header {
     prev_block_hash: [u8; 32],
     merkle_root_hash: [u8; 32],
@@ -12,7 +13,7 @@ struct Header {
     nonce: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Block {
     header: Header,
     transactions: Vec<Transaction>,
@@ -39,7 +40,7 @@ impl Block {
     pub fn genesis() -> Self {
         let recipient: &[u8; 32] = &[0; 32];
         let tx = TxData::new(Version::One, 0, 0, [0; 32], None, Some([0; 64]));
-        let genesis_transaction = Transaction::new(tx, [0; 32]);
+        let genesis_transaction = Transaction::new(tx, None);
         Block {
             transactions: vec![genesis_transaction],
             header: Header {

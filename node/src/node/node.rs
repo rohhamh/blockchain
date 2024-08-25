@@ -1,12 +1,17 @@
 use std::error::Error;
 
-use libcore::types::transaction::Transaction;
 use libp2p::futures::StreamExt;
 use tokio::{select, sync::mpsc};
 
-use crate::messages::handle_incoming;
 use crate::{api, cli, network};
-use libcore::{crypto::keypair, types::blockchain::Blockchain};
+use libcore::{
+    crypto::{
+        hash::{Digest, Sha3_256},
+        keypair,
+    },
+    encode::serialize,
+    types::{blockchain::Blockchain, transaction},
+};
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let mut keypair = keypair::generate_keypair();
@@ -18,7 +23,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
 
     let _blockchain = Blockchain::new();
 
-    let (tx, mut rx) = mpsc::channel(32);
+    let (tx, mut api_rx) = mpsc::channel(32);
 
     let mut swarm = network::p2p::Swarm::new(&mut keypair)?;
     let topic = swarm.subscribe_to_topic(&args.network)?;
@@ -42,10 +47,24 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     loop {
         select! {
             event = swarm.select_next_some() => swarm.handle_event(event),
-            msg = rx.recv() => if let Some(message) = msg {
-                handle_incoming(message, &mut keypair, |data| {
-                    let _ = swarm.publish(&topic, data);
-                })
+            msg = api_rx.recv() => if let Some(message) = msg {
+                let result = api::validate::validate_api_message(&message);
+                if let Err(error) = result {
+                    let _ = message.message_channel.send(Err(error));
+                    continue;
+                }
+                match message.message {
+                    api::types::Message::MakeTransaction(api_tx) => {
+                        let mut tx_data: transaction::TxData = (api_tx).into();
+                        tx_data.sign(&mut keypair.signing_key);
+                        let serialized_tx_data = &serialize(&tx_data).expect("couldn't encode");
+                        // TODO: save tx in cache
+                        // let hash: [u8; 32] = Sha3_256::new().chain_update(serialized_tx_data).finalize().into();
+                        // let tx = transaction::Transaction::new(tx_data, Some(hash));
+                        let _ = swarm.publish(&topic, &serialized_tx_data);
+                    },
+                    api::types::Message::String(_) => todo!(),
+                }
             },
             res = &mut http_server => {
                 match res {

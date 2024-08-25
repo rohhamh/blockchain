@@ -2,7 +2,7 @@ use std::error::Error;
 
 use super::types::{Data, Message};
 
-pub fn handle_incoming(incoming: Data) -> Result<(), Box<dyn Error>> {
+pub fn validate_api_message(incoming: &Data) -> Result<(), Box<dyn Error + Send + Sync>> {
     match incoming.message {
         Message::MakeTransaction(ref message) => {
             if message.recipient.len() != 32 {

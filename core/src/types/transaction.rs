@@ -55,11 +55,11 @@ impl TxData {
 #[derive(Debug, Serialize, Deserialize,)]
 pub struct Transaction {
     inner: TxData,
-    hash: Hash,
+    hash: Option<Hash>,
 }
 
 impl Transaction {
-    pub fn new(inner: TxData, hash: Hash) -> Self {
+    pub fn new(inner: TxData, hash: Option<Hash>) -> Self {
         Transaction { inner, hash }
     }
 

@@ -13,8 +13,6 @@ use std::{
 };
 use tokio::io;
 
-use crate::network::types::Message;
-
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
     pub gossipsub: gossipsub::Behaviour,
@@ -133,18 +131,19 @@ impl Swarm {
                 message_id: id,
                 message,
             })) => {
-                let msg = match encode::deserialize::<Message>(&message.data) {
+                let msg = match encode::deserialize::<libcore::types::Message>(&message.data) {
                     Ok(val) => val,
                     Err(_) => {
                         println!(
                             "Got message: '{}' with id: {id} from peer: {peer_id}",
                             String::from_utf8_lossy(&message.data),
                         );
-                        return
+                        return;
                     }
                 };
                 match msg {
-                    Message::Transaction(tx) => println!("Tx Msg: {:?}", tx),
+                    libcore::types::Message::Transaction(tx) => println!("Tx Msg: {:?}", tx),
+                    libcore::types::Message::Block(_) => todo!(),
                 }
             }
             SwarmEvent::IncomingConnection { send_back_addr, .. } => {

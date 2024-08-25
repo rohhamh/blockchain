@@ -1,5 +1,6 @@
-use std::error::Error;
+use libcore::types::transaction::{self, TxData};
 use libp2p::futures::channel::oneshot;
+use std::error::Error;
 
 #[derive(Debug)]
 pub struct Transaction {
@@ -10,18 +11,30 @@ pub struct Transaction {
 }
 
 impl Transaction {
-    pub fn new(
-        recipient: Vec<u8>,
-        amount: i128,
-        fee: i128,
-        data: Option<String>,
-    ) -> Self {
+    pub fn new(recipient: Vec<u8>, amount: i128, fee: i128, data: Option<String>) -> Self {
         Transaction {
             recipient,
             amount,
             fee,
             data,
         }
+    }
+}
+
+impl From<Transaction> for TxData {
+    fn from(value: Transaction) -> Self {
+        TxData::new(
+            transaction::Version::One,
+            0,
+            value.amount,
+            value
+                .recipient
+                .as_slice()
+                .try_into()
+                .expect("Expected 32 byte value"),
+            value.data.map(|d| d.as_bytes().to_vec()),
+            None,
+        )
     }
 }
 

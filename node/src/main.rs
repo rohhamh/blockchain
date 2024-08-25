@@ -1,6 +1,5 @@
 pub mod api;
 pub mod cli;
-pub mod messages;
 pub mod network;
 pub mod node;
 
