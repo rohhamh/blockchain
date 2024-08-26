@@ -10,14 +10,14 @@ use sha3::{Digest, Sha3_256};
 
 type Hash = [u8; 32];
 
-#[derive(Debug, Serialize, Deserialize, HashTrait)]
+#[derive(Debug, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub enum Version {
     One,
 }
 
 #[skip_serializing_none]
 #[serde_as]
-#[derive(Debug, Serialize, Deserialize, HashTrait)]
+#[derive(Debug, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub struct TxData {
     version: Version,
     nonce: u128,
@@ -45,7 +45,7 @@ impl TxData {
 }
 
 #[serde_as]
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Eq)]
 pub struct Transaction {
     pub inner: TxData,
     pub hash: Option<Hash>,
@@ -53,6 +53,27 @@ pub struct Transaction {
     signature: Option<[u8; 64]>,
     #[serde_as(as = "Option<Bytes>")]
     pub sender: Option<[u8; 32]>,
+}
+
+impl Ord for Transaction {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.inner.amount.cmp(&other.inner.amount)
+    }
+}
+
+impl PartialOrd for Transaction {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Transaction {
+    fn eq(&self, other: &Self) -> bool {
+        self.inner == other.inner
+            && self.hash == other.hash
+            && self.signature == other.signature
+            && self.sender == other.sender
+    }
 }
 
 impl Transaction {
@@ -95,7 +116,7 @@ impl Transaction {
         Ok(hash)
     }
 
-    pub fn verify(self) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&self) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());
         }

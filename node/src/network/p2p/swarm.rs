@@ -148,6 +148,9 @@ impl Swarm {
                 match msg {
                     libcore::types::Message::Transaction(tx) => {
                         let result = tx.verify();
+                        if let Ok(_) = result {
+                            println!("tx {tx:?}");
+                        }
                     }
                     libcore::types::Message::Block(_) => todo!(),
                 }

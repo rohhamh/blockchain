@@ -1,20 +1,21 @@
 pub mod api;
 pub mod bootstrap;
 pub mod cli;
-pub mod network;
 pub mod mine;
+pub mod network;
 
 use bootstrap::bootstrap;
 use clap::Parser;
-use std::error::Error;
+use std::{error::Error, collections::BinaryHeap};
 use tokio::sync::mpsc::{Receiver, Sender};
 
-struct NodeContext {
+struct NodeContext<'a> {
     blockchain: libcore::types::blockchain::Blockchain,
     keypair: libcore::crypto::keypair::Keypair,
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
     swarm: network::p2p::Swarm,
     net: String,
+    txpool: &'a BinaryHeap<libcore::types::transaction::Transaction>,
 }
 
 #[tokio::main]
