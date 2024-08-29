@@ -1,4 +1,8 @@
-use std::{collections::BinaryHeap, error::Error};
+use std::{
+    collections::BinaryHeap,
+    error::Error,
+    sync::{Arc, Mutex},
+};
 
 use libp2p::futures::StreamExt;
 use tokio::{select, sync::mpsc, task::JoinHandle};
@@ -7,20 +11,20 @@ use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
     crypto::keypair,
     encode::serialize,
-    types::{blockchain::Blockchain, Transaction, Message},
+    types::{blockchain::Blockchain, Message, Transaction},
 };
 
-impl<'a> NodeContext<'a>  {
-    fn new(net: String, txpool: &'a BinaryHeap<Transaction>) -> Result<Self, Box<dyn Error>> {
+impl NodeContext {
+    fn new(net: String) -> Result<Self, Box<dyn Error>> {
         let mut keypair = keypair::generate_keypair();
-        
+
         Ok(Self {
-            blockchain: Blockchain::new(),
+            blockchain: Arc::new(Blockchain::new()),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
             swarm: network::p2p::Swarm::new(&mut keypair)?,
             net,
-            txpool,
+            txpool: Arc::new(Mutex::new(BinaryHeap::new())),
         })
     }
 
@@ -46,9 +50,8 @@ impl<'a> NodeContext<'a>  {
     }
 }
 
-pub async fn bootstrap<'a>(args: cli::Args) -> Result<(), Box<dyn Error>> {
-    let txpool: &'a BinaryHeap<Transaction> = &BinaryHeap::new();
-    let mut node = NodeContext::new(args.network, &txpool)?;
+pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
+    let mut node = NodeContext::new(args.network)?;
 
     node.setup_swarm(args.listen_address, args.port)?;
 
@@ -56,7 +59,11 @@ pub async fn bootstrap<'a>(args: cli::Args) -> Result<(), Box<dyn Error>> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
     let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
-    let mut miner_handle = tokio::spawn(mine::mine(txpool_rx, &mut node.txpool));
+    let mut miner_handle = tokio::spawn(mine::mine(
+        node.blockchain.clone(),
+        txpool_rx,
+        node.txpool.clone(),
+    ));
     let mut api_rx = node.api_channels.1;
 
     loop {

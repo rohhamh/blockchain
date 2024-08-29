@@ -4,36 +4,47 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::transaction::{Transaction, TxData, Version};
 
-#[derive(Debug, Serialize, Deserialize)]
-struct Header {
-    prev_block_hash: [u8; 32],
-    merkle_root_hash: [u8; 32],
-    timestamp: u128,
-    difficulty_bits: u32,
-    nonce: u32,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Header {
+    pub hash: [u8; 32],
+    pub prev_block_hash: [u8; 32],
+    pub merkle_root_hash: [u8; 32],
+    pub timestamp: u128,
+    pub difficulty_bits: u32,
+    pub nonce: u128,
+}
+
+impl Header {
+    pub fn new(
+        hash: [u8; 32],
+        prev_block_hash: [u8; 32],
+        merkle_root_hash: [u8; 32],
+        timestamp: u128,
+        difficulty_bits: u32,
+        nonce: u128,
+    ) -> Self {
+        Header {
+            hash,
+            prev_block_hash,
+            merkle_root_hash,
+            timestamp,
+            difficulty_bits,
+            nonce,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Block {
-    header: Header,
-    transactions: Vec<Transaction>,
+    pub header: Header,
+    pub transactions: Vec<Transaction>,
 }
 
 impl Block {
-    fn new(transactions: Vec<Transaction>, block_hash: [u8; 32]) -> Self {
-        let block_header = Header {
-            timestamp: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_micros(),
-            prev_block_hash: [0; 32],
-            merkle_root_hash: [0; 32],
-            difficulty_bits: 0,
-            nonce: 0,
-        };
+    pub fn new(header: Header, transactions: Vec<Transaction>) -> Self {
         Block {
+            header,
             transactions,
-            header: block_header,
         }
     }
 
@@ -43,6 +54,7 @@ impl Block {
         Block {
             transactions: vec![genesis_transaction],
             header: Header {
+                hash: [0; 32],
                 timestamp: chrono::DateTime::parse_from_rfc3339("2024-07-18T13:44:18+03:30")
                     .unwrap()
                     .timestamp_millis() as u128,

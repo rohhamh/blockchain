@@ -11,6 +11,14 @@ impl Blockchain {
             chain: vec![Block::genesis()]
         }
     }
+
+    pub fn get_latest_block(&self) -> &Block {
+        self.chain.last().unwrap()
+    }
+
+    pub fn get_difficulty(&self) -> u32 {
+        0xFFFFFFFF
+    }
 }
 
 impl Default for Blockchain {
