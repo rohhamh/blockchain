@@ -1,3 +1,5 @@
+use primitive_types::U256;
+
 use super::block::Block;
 
 #[derive(Debug)]
@@ -16,8 +18,12 @@ impl Blockchain {
         self.chain.last().unwrap()
     }
 
-    pub fn get_difficulty(&self) -> u32 {
-        0xFFFFFFFF
+    pub fn get_difficulty(&self) -> U256 {
+        U256::MAX / (u16::from(u8::MAX) * 100)
+    }
+
+    pub fn push_block(&mut self, block: Block) {
+        self.chain.push(block)
     }
 }
 

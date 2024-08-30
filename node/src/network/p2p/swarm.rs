@@ -1,4 +1,4 @@
-use libcore::{crypto::keypair::Keypair, encode};
+use libcore::{crypto::keypair::Keypair, encode, types::Transaction};
 use libp2p::{
     core::ConnectedPoint,
     gossipsub::{self, PublishError, ValidationMode},
@@ -11,7 +11,7 @@ use std::{
     ops::{Deref, DerefMut},
     time::Duration,
 };
-use tokio::io;
+use tokio::{io, sync::mpsc::Sender};
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -19,9 +19,12 @@ pub struct Behaviour {
     pub mdns: mdns::tokio::Behaviour,
 }
 
-pub struct Swarm(pub libp2p::Swarm<Behaviour>);
+pub struct Swarm {
+    pub behaviour: libp2p::Swarm<Behaviour>,
+    pub txpool_tx: Sender<Transaction>,
+}
 
-struct Topic(gossipsub::IdentTopic);
+pub struct Topic(gossipsub::IdentTopic);
 
 impl From<String> for Topic {
     fn from(topic_string: String) -> Self {
@@ -32,13 +35,13 @@ impl From<String> for Topic {
 impl Deref for Swarm {
     type Target = libp2p::Swarm<Behaviour>;
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.behaviour
     }
 }
 
 impl DerefMut for Swarm {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        &mut self.behaviour
     }
 }
 
@@ -54,7 +57,10 @@ impl IntoLibp2pKeypair for Keypair {
 }
 
 impl Swarm {
-    pub fn new(identity: &mut Keypair) -> Result<Self, Box<dyn Error>> {
+    pub fn new(
+        identity: &mut Keypair,
+        txpool_tx: Sender<Transaction>,
+    ) -> Result<Self, Box<dyn Error>> {
         let swarm = libp2p::SwarmBuilder::with_existing_identity(identity.into_libp2p_keypair())
             .with_tokio()
             .with_tcp(
@@ -89,15 +95,15 @@ impl Swarm {
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
             .build();
 
-        Ok(Swarm(swarm))
+        Ok(Swarm {
+            behaviour: swarm,
+            txpool_tx,
+        })
     }
 
-    pub fn subscribe_to_topic(
-        &mut self,
-        topic: &str,
-    ) -> Result<gossipsub::IdentTopic, Box<dyn std::error::Error>> {
-        let topic = gossipsub::IdentTopic::new(topic);
-        self.behaviour_mut().gossipsub.subscribe(&topic)?;
+    pub fn subscribe_to_topic(&mut self, topic: &str) -> Result<Topic, Box<dyn std::error::Error>> {
+        let topic = Topic(gossipsub::IdentTopic::new(topic));
+        self.behaviour_mut().gossipsub.subscribe(&topic.0)?;
         Ok(topic)
     }
 
@@ -110,7 +116,7 @@ impl Swarm {
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
     }
 
-    pub fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
+    pub async fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
         match event {
             SwarmEvent::NewListenAddr { address, .. } => println!("Listening on {address:?}"),
             SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
@@ -148,8 +154,8 @@ impl Swarm {
                 match msg {
                     libcore::types::Message::Transaction(tx) => {
                         let result = tx.verify();
-                        if let Ok(_) = result {
-                            println!("tx {tx:?}");
+                        if result.is_ok() {
+                            let _ = self.txpool_tx.send(tx).await;
                         }
                     }
                     libcore::types::Message::Block(_) => todo!(),

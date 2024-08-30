@@ -1,6 +1,6 @@
 use chrono::{self};
+use primitive_types::U256;
 use serde::{Deserialize, Serialize};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::transaction::{Transaction, TxData, Version};
 
@@ -10,7 +10,7 @@ pub struct Header {
     pub prev_block_hash: [u8; 32],
     pub merkle_root_hash: [u8; 32],
     pub timestamp: u128,
-    pub difficulty_bits: u32,
+    pub difficulty_bits: U256,
     pub nonce: u128,
 }
 
@@ -20,7 +20,7 @@ impl Header {
         prev_block_hash: [u8; 32],
         merkle_root_hash: [u8; 32],
         timestamp: u128,
-        difficulty_bits: u32,
+        difficulty_bits: U256,
         nonce: u128,
     ) -> Self {
         Header {
@@ -34,7 +34,7 @@ impl Header {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
     pub header: Header,
     pub transactions: Vec<Transaction>,
@@ -60,7 +60,7 @@ impl Block {
                     .timestamp_millis() as u128,
                 prev_block_hash: [0; 32],
                 merkle_root_hash: [0; 32],
-                difficulty_bits: 0,
+                difficulty_bits: 0.into(),
                 nonce: 0,
             },
         }

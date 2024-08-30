@@ -6,15 +6,14 @@ pub mod network;
 
 use bootstrap::bootstrap;
 use clap::Parser;
-use std::{
-    collections::BinaryHeap,
-    error::Error,
-    sync::{Arc, Mutex},
+use std::{collections::BinaryHeap, error::Error, sync::Arc};
+use tokio::sync::{
+    mpsc::{Receiver, Sender},
+    Mutex,
 };
-use tokio::sync::mpsc::{Receiver, Sender};
 
 struct NodeContext {
-    blockchain: Arc<libcore::types::blockchain::Blockchain>,
+    blockchain: Arc<Mutex<libcore::types::blockchain::Blockchain>>,
     keypair: libcore::crypto::keypair::Keypair,
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
     swarm: network::p2p::Swarm,

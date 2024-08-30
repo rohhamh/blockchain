@@ -1,11 +1,11 @@
-use std::{
-    collections::BinaryHeap,
-    error::Error,
-    sync::{Arc, Mutex},
-};
+use std::{collections::BinaryHeap, error::Error, sync::Arc};
 
 use libp2p::futures::StreamExt;
-use tokio::{select, sync::mpsc, task::JoinHandle};
+use tokio::{
+    select,
+    sync::{mpsc::{self, Sender}, Mutex},
+    task::JoinHandle,
+};
 
 use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
@@ -15,14 +15,14 @@ use libcore::{
 };
 
 impl NodeContext {
-    fn new(net: String) -> Result<Self, Box<dyn Error>> {
+    fn new(net: String, txpool_tx: Sender<Transaction>) -> Result<Self, Box<dyn Error>> {
         let mut keypair = keypair::generate_keypair();
 
         Ok(Self {
-            blockchain: Arc::new(Blockchain::new()),
+            blockchain: Arc::new(Mutex::new(Blockchain::new())),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(&mut keypair)?,
+            swarm: network::p2p::Swarm::new(&mut keypair, txpool_tx)?,
             net,
             txpool: Arc::new(Mutex::new(BinaryHeap::new())),
         })
@@ -51,24 +51,27 @@ impl NodeContext {
 }
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
-    let mut node = NodeContext::new(args.network)?;
+    let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
 
-    node.setup_swarm(args.listen_address, args.port)?;
+    let mut node = NodeContext::new(args.network, txpool_tx.clone())?;
+
+    let _ = node.setup_swarm(args.listen_address, args.port);
 
     let mut http_server = node
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
-    let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
+
     let mut miner_handle = tokio::spawn(mine::mine(
         node.blockchain.clone(),
         txpool_rx,
         node.txpool.clone(),
     ));
+
     let mut api_rx = node.api_channels.1;
 
     loop {
         select! {
-            event = node.swarm.select_next_some() => node.swarm.handle_event(event),
+            event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
             msg = api_rx.recv() => if let Some(message) = msg {
                 let result = api::validate::validate_api_message(&message);
                 if let Err(error) = result {
@@ -83,12 +86,17 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                             return Err(Box::from(error.to_string()))
                         }
                         if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
-                        let to_publish = match serialize(&Message::Transaction(tx)) {
+                        let to_publish = match serialize(&Message::Transaction(tx.clone())) {
                             Ok(val) => val,
                             Err(err) => { return Err(err) },
                         };
-                        let _ = node.swarm.publish(&node.net, &to_publish);
-                        Ok(())
+                        match node.swarm.publish(&node.net, &to_publish) {
+                            Ok(_) => {
+                                    let _ = txpool_tx.send(tx).await;
+                                    Ok(())
+                                },
+                            Err(err) => Err(err.into()),
+                        }
                     },
                     api::types::Message::String(_) => todo!(),
                 };
@@ -103,8 +111,8 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
             },
             miner_result = &mut miner_handle => {
                 match miner_result {
-                    Ok(_) => println!("Graceful exit of HTTP server"),
-                    Err(e) => panic!("HTTP server panic {e:?}"),
+                    Ok(_) => println!("Miner clean exit"),
+                    Err(e) => panic!("Miner error {e}"),
                 }
                 break;
             }

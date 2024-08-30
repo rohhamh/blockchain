@@ -2,7 +2,6 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use crate::crypto::keypair::Keypair;
 
-use super::blockchain::Blockchain;
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none, Bytes};
@@ -10,19 +9,29 @@ use sha3::{Digest, Sha3_256};
 
 type Hash = [u8; 32];
 
-#[derive(Debug, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
+pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
+    fn get_merkle_root(&self) -> Hash {
+        let mut hasher = Sha3_256::new();
+        self.clone().into_iter().for_each(|trx| {
+            hasher = hasher.clone().chain_update(trx.clone().serialize().unwrap());
+        });
+        hasher.clone().finalize().into()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub enum Version {
     One,
 }
 
 #[skip_serializing_none]
 #[serde_as]
-#[derive(Debug, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub struct TxData {
     version: Version,
     nonce: u128,
     amount: i128,
-    recipient: [u8; 32],
+    recipient: Hash,
     data: Option<Vec<u8>>,
 }
 
@@ -31,7 +40,7 @@ impl TxData {
         version: Version,
         nonce: u128,
         amount: i128,
-        recipient: [u8; 32],
+        recipient: Hash,
         data: Option<Vec<u8>>,
     ) -> Self {
         TxData {
@@ -45,7 +54,7 @@ impl TxData {
 }
 
 #[serde_as]
-#[derive(Debug, Serialize, Deserialize, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct Transaction {
     pub inner: TxData,
     pub hash: Option<Hash>,
@@ -54,6 +63,8 @@ pub struct Transaction {
     #[serde_as(as = "Option<Bytes>")]
     pub sender: Option<[u8; 32]>,
 }
+
+impl VecMerkleHash for Vec<Transaction> {}
 
 impl Ord for Transaction {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
@@ -109,9 +120,15 @@ impl Transaction {
         Ok(signature)
     }
 
+    fn serialize(&self) -> Result<Vec<u8>, Box<dyn Error>> {
+        Ok(crate::encode::serialize(&self.inner)?)
+    }
+
     pub fn hash(&mut self) -> Result<Hash, Box<dyn Error>> {
-        let inner = crate::encode::serialize(&self.inner)?;
-        let hash: [u8; 32] = Sha3_256::new().chain_update(inner).finalize().into();
+        let hash: Hash = Sha3_256::new()
+            .chain_update(Transaction::serialize(self).unwrap())
+            .finalize()
+            .into();
         self.hash = Some(hash);
         Ok(hash)
     }

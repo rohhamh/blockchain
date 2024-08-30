@@ -1,37 +1,75 @@
 use std::collections::BinaryHeap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use hex::encode;
+use tokio::sync::Mutex;
 
+use libcore::crypto::hash::{Digest, Sha3_256};
 use libcore::types::{
     block::{self, Block},
     blockchain::Blockchain,
-    transaction::Transaction,
+    transaction::{Transaction, VecMerkleHash},
 };
+
+use primitive_types::U256;
 use tokio::sync::mpsc::Receiver;
 
 pub async fn mine(
-    blockchain: Arc<Blockchain>,
-    mut rx: Receiver<Transaction>,
+    blockchain: Arc<Mutex<Blockchain>>,
+    mut txpool_rx: Receiver<Transaction>,
     txpool: Arc<Mutex<BinaryHeap<Transaction>>>,
 ) {
-    let i: u128 = 0;
+    let buffer = &mut Vec::with_capacity(20);
     loop {
-        let mut pool = txpool.lock().unwrap();
-        if let Ok(tx) = rx.try_recv() {
-            pool.push(tx);
+        let mut pool = txpool.lock().await;
+        if pool.len() == 0 {
+            if let Some(trx) = txpool_rx.recv().await {
+                pool.push(trx);
+            }
+        } else if let Ok(trx) = txpool_rx.try_recv() {
+            pool.push(trx);
         }
-        let txs = pool.peek();
-        let block_header = block::Header::new(
-            [0; 32],
-            blockchain.get_latest_block().header.hash,
-            [0; 32],
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_micros(),
-            blockchain.get_difficulty(),
-            i,
-        );
-        let block = Block::new(block_header.clone(), txs);
+        while buffer.len() < 20 {
+            if let Some(trx) = pool.pop() {
+                buffer.push(trx)
+            } else {
+                break;
+            }
+        }
+
+        for i in 0..u128::MAX {
+            let mut blockchain = blockchain.lock().await;
+            let prev_block_hash = blockchain.get_latest_block().header.hash;
+            let merkle_root_hash = buffer.get_merkle_root();
+            let to_be_mined = [
+                &i.to_be_bytes()[..],
+                &prev_block_hash[..],
+                &merkle_root_hash[..],
+            ]
+            .concat();
+            let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
+            let hash: U256 = hash.into();
+            if hash > blockchain.get_difficulty() {
+                continue;
+            }
+
+            let block_header = block::Header::new(
+                hash.into(),
+                prev_block_hash,
+                merkle_root_hash,
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_micros(),
+                blockchain.get_difficulty(),
+                i,
+            );
+            let block = Block::new(block_header.clone(), buffer.clone().to_vec());
+            blockchain.push_block(block.clone());
+            buffer.clear();
+            println!("Mined {} after {} tries", encode(block.header.hash), block.header.nonce);
+            break;
+        }
+        buffer.iter_mut().for_each(|trx| pool.push(trx.clone()))
     }
 }
