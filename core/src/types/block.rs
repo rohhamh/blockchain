@@ -54,17 +54,17 @@ impl Block {
     }
 
     pub fn genesis() -> Self {
-        let tx = TxData::new(Version::One, 0, 0, [0; 32], None);
+        let tx = TxData::new(Version::One, 0, 0, [0; 32].into(), None);
         let genesis_transaction = Transaction::new(tx, None, None, None);
         Block {
             transactions: vec![genesis_transaction],
             header: Header {
-                hash: [0; 32],
+                hash: [0; 32].into(),
                 timestamp: chrono::DateTime::parse_from_rfc3339("2024-07-18T13:44:18+03:30")
                     .unwrap()
                     .timestamp_millis() as u128,
-                prev_block_hash: [0; 32],
-                merkle_root_hash: [0; 32],
+                prev_block_hash: [0; 32].into(),
+                merkle_root_hash: [0; 32].into(),
                 difficulty_bits: 0.into(),
                 nonce: 0,
             },
@@ -72,7 +72,7 @@ impl Block {
     }
 
     pub fn verify(&self, blockchain: &Blockchain) -> bool {
-        let prev_block_hash = blockchain.get_latest_block().header.hash;
+        let prev_block_hash = &blockchain.get_latest_block().header.hash;
         let merkle_root_hash = self.transactions.get_merkle_root();
         let to_be_mined = [
             &self.header.nonce.to_be_bytes()[..],
@@ -80,8 +80,8 @@ impl Block {
             &merkle_root_hash[..],
         ]
         .concat();
-        let hash: Hash = Sha3_256::new().chain_update(to_be_mined).finalize().into();
+        let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
         let hash: U256 = hash.into();
-        hash == self.header.hash.into() && hash < self.header.difficulty_bits
+        hash == self.header.hash.clone().into() && hash < self.header.difficulty_bits
     }
 }

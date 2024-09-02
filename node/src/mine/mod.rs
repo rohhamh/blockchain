@@ -40,7 +40,7 @@ pub async fn mine(
 
         for i in 0..u128::MAX {
             let mut blockchain = blockchain.lock().await;
-            let prev_block_hash = blockchain.get_latest_block().header.hash;
+            let prev_block_hash = blockchain.get_latest_block().header.hash.clone();
             let merkle_root_hash = buffer.get_merkle_root();
             let to_be_mined = [
                 &i.to_be_bytes()[..],
@@ -49,8 +49,7 @@ pub async fn mine(
             ]
             .concat();
             let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
-            let hash: U256 = hash.into();
-            if hash > blockchain.get_difficulty() {
+            if U256::from(hash) > blockchain.get_difficulty() {
                 continue;
             }
 
@@ -70,7 +69,7 @@ pub async fn mine(
             buffer.clear();
             println!(
                 "Mined {} after {} tries",
-                encode(block.header.hash),
+                encode(block.header.hash.clone()),
                 block.header.nonce
             );
             let _ = announcer.send(block).await;

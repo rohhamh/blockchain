@@ -2,13 +2,16 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use primitive_types::U256;
+use serde::{Deserialize, Serialize};
 
 use super::block::Block;
 use super::common::Hash;
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
     chain: Vec<Block>,
+
+    #[serde(skip_serializing)]
     chain_index: HashMap<Hash, Block>
 }
 
@@ -33,7 +36,7 @@ impl Blockchain {
             return Err("already exists".into())
         }
         self.chain.push(block.clone());
-        self.chain_index.insert(block.header.hash, block);
+        self.chain_index.insert(block.header.hash.clone(), block);
         Ok(())
     }
 }

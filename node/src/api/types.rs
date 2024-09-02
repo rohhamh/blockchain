@@ -23,15 +23,16 @@ impl Transaction {
 
 impl From<Transaction> for TxData {
     fn from(value: Transaction) -> Self {
+        let hash: [u8; 32] = value
+            .recipient
+            .as_slice()
+            .try_into()
+            .expect("Expected 32 byte value");
         TxData::new(
             transaction::Version::One,
             0,
             value.amount,
-            value
-                .recipient
-                .as_slice()
-                .try_into()
-                .expect("Expected 32 byte value"),
+            hash.into(),
             value.data.map(|d| d.as_bytes().to_vec()),
         )
     }

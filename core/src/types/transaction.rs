@@ -16,7 +16,8 @@ pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
                 .clone()
                 .chain_update(trx.clone().serialize().unwrap());
         });
-        hasher.clone().finalize().into()
+        let hash: [u8; 32] = hasher.clone().finalize().into();
+        hash.into()
     }
 }
 
@@ -32,7 +33,7 @@ pub struct TxData {
     version: Version,
     nonce: u128,
     amount: i128,
-    recipient: Hash,
+    recipient: [u8; 32],
     data: Option<Vec<u8>>,
 }
 
@@ -41,7 +42,7 @@ impl TxData {
         version: Version,
         nonce: u128,
         amount: i128,
-        recipient: Hash,
+        recipient: [u8; 32],
         data: Option<Vec<u8>>,
     ) -> Self {
         TxData {
@@ -126,12 +127,12 @@ impl Transaction {
     }
 
     pub fn hash(&mut self) -> Result<Hash, Box<dyn Error>> {
-        let hash: Hash = Sha3_256::new()
+        let hash: [u8; 32] = Sha3_256::new()
             .chain_update(Transaction::serialize(self).unwrap())
             .finalize()
             .into();
-        self.hash = Some(hash);
-        Ok(hash)
+        self.hash = Some(hash.into());
+        Ok(hash.into())
     }
 
     pub fn verify(&self) -> Result<(), Box<dyn Error>> {
