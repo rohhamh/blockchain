@@ -50,7 +50,11 @@ impl NodeContext {
             .expect("http-server failed to listen on given host and port");
         println!("HTTP server listening on {}", endpoint);
 
-        tokio::spawn(api::http::start(listener, self.api_channels.0.clone()))
+        tokio::spawn(api::http::start(
+            listener,
+            self.api_channels.0.clone(),
+            self.blockchain.clone(),
+        ))
     }
 }
 

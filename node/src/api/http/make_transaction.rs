@@ -1,0 +1,52 @@
+use std::sync::Arc;
+
+use bs58;
+use libp2p::futures::channel::oneshot;
+use serde::Deserialize;
+
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
+
+use super::{types, AppState};
+
+pub async fn make_transaction(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<MakeTransaction>,
+) -> Response {
+    let recipient = match bs58::decode(payload.recipient).into_vec() {
+        Ok(val) => val,
+        Err(_) => return (StatusCode::BAD_REQUEST, "invalid recipient").into_response(),
+    };
+
+    let (send, rcv) = oneshot::channel();
+
+    let trx = types::Transaction::new(recipient, payload.amount, payload.fee, payload.data);
+    let msg = types::Data {
+        message: types::Message::MakeTransaction(trx),
+        message_channel: send,
+    };
+    if let Err(err) = state.tx.send(msg).await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
+    }
+    match rcv.await {
+        Ok(val) => {
+            if let Err(v) = val {
+                return (StatusCode::BAD_REQUEST, v.to_string()).into_response();
+            }
+            (StatusCode::NO_CONTENT).into_response()
+        }
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct MakeTransaction {
+    recipient: String,
+    amount: i128,
+    fee: i128,
+    data: Option<String>,
+}
