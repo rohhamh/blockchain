@@ -2,18 +2,19 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use crate::crypto::keypair::Keypair;
 
+use super::common::Hash;
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none, Bytes};
 use sha3::{Digest, Sha3_256};
 
-type Hash = [u8; 32];
-
 pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
     fn get_merkle_root(&self) -> Hash {
         let mut hasher = Sha3_256::new();
         self.clone().into_iter().for_each(|trx| {
-            hasher = hasher.clone().chain_update(trx.clone().serialize().unwrap());
+            hasher = hasher
+                .clone()
+                .chain_update(trx.clone().serialize().unwrap());
         });
         hasher.clone().finalize().into()
     }

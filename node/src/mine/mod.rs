@@ -1,7 +1,7 @@
+use hex::encode;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use hex::encode;
 use tokio::sync::Mutex;
 
 use libcore::crypto::hash::{Digest, Sha3_256};
@@ -12,11 +12,12 @@ use libcore::types::{
 };
 
 use primitive_types::U256;
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::{Receiver, Sender};
 
 pub async fn mine(
     blockchain: Arc<Mutex<Blockchain>>,
     mut txpool_rx: Receiver<Transaction>,
+    announcer: Sender<Block>,
     txpool: Arc<Mutex<BinaryHeap<Transaction>>>,
 ) {
     let buffer = &mut Vec::with_capacity(20);
@@ -65,9 +66,14 @@ pub async fn mine(
                 i,
             );
             let block = Block::new(block_header.clone(), buffer.clone().to_vec());
-            blockchain.push_block(block.clone());
+            let _ = blockchain.push_block(block.clone());
             buffer.clear();
-            println!("Mined {} after {} tries", encode(block.header.hash), block.header.nonce);
+            println!(
+                "Mined {} after {} tries",
+                encode(block.header.hash),
+                block.header.nonce
+            );
+            let _ = announcer.send(block).await;
             break;
         }
         buffer.iter_mut().for_each(|trx| pool.push(trx.clone()))

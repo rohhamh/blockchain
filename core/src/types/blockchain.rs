@@ -1,16 +1,22 @@
+use std::collections::HashMap;
+use std::error::Error;
+
 use primitive_types::U256;
 
 use super::block::Block;
+use super::common::Hash;
 
 #[derive(Debug)]
 pub struct Blockchain {
-    chain: Vec<Block>
+    chain: Vec<Block>,
+    chain_index: HashMap<Hash, Block>
 }
 
 impl Blockchain {
     pub fn new() -> Self {
         Blockchain {
-            chain: vec![Block::genesis()]
+            chain: vec![Block::genesis()],
+            chain_index: HashMap::new(),
         }
     }
 
@@ -22,8 +28,13 @@ impl Blockchain {
         U256::MAX / (u16::from(u8::MAX) * 100)
     }
 
-    pub fn push_block(&mut self, block: Block) {
-        self.chain.push(block)
+    pub fn push_block(&mut self, block: Block) -> std::result::Result<(), Box<dyn Error>> {
+        if self.chain_index.contains_key(&block.header.hash) {
+            return Err("already exists".into())
+        }
+        self.chain.push(block.clone());
+        self.chain_index.insert(block.header.hash, block);
+        Ok(())
     }
 }
 

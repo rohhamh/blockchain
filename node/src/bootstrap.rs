@@ -3,7 +3,10 @@ use std::{collections::BinaryHeap, error::Error, sync::Arc};
 use libp2p::futures::StreamExt;
 use tokio::{
     select,
-    sync::{mpsc::{self, Sender}, Mutex},
+    sync::{
+        mpsc::{self, Sender},
+        Mutex,
+    },
     task::JoinHandle,
 };
 
@@ -11,18 +14,19 @@ use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
     crypto::keypair,
     encode::serialize,
-    types::{blockchain::Blockchain, Message, Transaction},
+    types::{block::Block, blockchain::Blockchain, Message, Transaction},
 };
 
 impl NodeContext {
     fn new(net: String, txpool_tx: Sender<Transaction>) -> Result<Self, Box<dyn Error>> {
         let mut keypair = keypair::generate_keypair();
+        let blockchain = Arc::new(Mutex::new(Blockchain::new()));
 
         Ok(Self {
-            blockchain: Arc::new(Mutex::new(Blockchain::new())),
+            blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(&mut keypair, txpool_tx)?,
+            swarm: network::p2p::Swarm::new(&mut keypair, txpool_tx, blockchain.clone())?,
             net,
             txpool: Arc::new(Mutex::new(BinaryHeap::new())),
         })
@@ -52,6 +56,7 @@ impl NodeContext {
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
+    let (miner_tx, mut miner_rx) = mpsc::channel::<Block>(32);
 
     let mut node = NodeContext::new(args.network, txpool_tx.clone())?;
 
@@ -64,6 +69,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let mut miner_handle = tokio::spawn(mine::mine(
         node.blockchain.clone(),
         txpool_rx,
+        miner_tx,
         node.txpool.clone(),
     ));
 
@@ -101,6 +107,13 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                     api::types::Message::String(_) => todo!(),
                 };
                 let _ = message.message_channel.send(result);
+            },
+            msg = miner_rx.recv() => if let Some(message) = msg {
+                let to_publish = match serialize(&Message::Block(message)) {
+                    Ok(val) => val,
+                    Err(err) => { return Err(err) },
+                };
+                let _ = node.swarm.publish(&node.net, &to_publish);
             },
             server_result = &mut http_server => {
                 match server_result {

@@ -1,14 +1,19 @@
 use chrono::{self};
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
+use sha3::{Digest, Sha3_256};
+use super::common::Hash;
 
-use super::transaction::{Transaction, TxData, Version};
+use super::{
+    blockchain::Blockchain,
+    transaction::{Transaction, TxData, VecMerkleHash, Version},
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
-    pub hash: [u8; 32],
-    pub prev_block_hash: [u8; 32],
-    pub merkle_root_hash: [u8; 32],
+    pub hash: Hash,
+    pub prev_block_hash: Hash,
+    pub merkle_root_hash: Hash,
     pub timestamp: u128,
     pub difficulty_bits: U256,
     pub nonce: u128,
@@ -16,9 +21,9 @@ pub struct Header {
 
 impl Header {
     pub fn new(
-        hash: [u8; 32],
-        prev_block_hash: [u8; 32],
-        merkle_root_hash: [u8; 32],
+        hash: Hash,
+        prev_block_hash: Hash,
+        merkle_root_hash: Hash,
         timestamp: u128,
         difficulty_bits: U256,
         nonce: u128,
@@ -64,5 +69,19 @@ impl Block {
                 nonce: 0,
             },
         }
+    }
+
+    pub fn verify(&self, blockchain: &Blockchain) -> bool {
+        let prev_block_hash = blockchain.get_latest_block().header.hash;
+        let merkle_root_hash = self.transactions.get_merkle_root();
+        let to_be_mined = [
+            &self.header.nonce.to_be_bytes()[..],
+            &prev_block_hash[..],
+            &merkle_root_hash[..],
+        ]
+        .concat();
+        let hash: Hash = Sha3_256::new().chain_update(to_be_mined).finalize().into();
+        let hash: U256 = hash.into();
+        hash == self.header.hash.into() && hash < self.header.difficulty_bits
     }
 }

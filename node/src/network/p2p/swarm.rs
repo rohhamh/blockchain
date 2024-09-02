@@ -1,4 +1,8 @@
-use libcore::{crypto::keypair::Keypair, encode, types::Transaction};
+use libcore::{
+    crypto::keypair::Keypair,
+    encode,
+    types::{blockchain::Blockchain, Transaction},
+};
 use libp2p::{
     core::ConnectedPoint,
     gossipsub::{self, PublishError, ValidationMode},
@@ -9,9 +13,13 @@ use std::{
     error::Error,
     hash::{DefaultHasher, Hash, Hasher},
     ops::{Deref, DerefMut},
+    sync::Arc,
     time::Duration,
 };
-use tokio::{io, sync::mpsc::Sender};
+use tokio::{
+    io,
+    sync::{mpsc::Sender, Mutex},
+};
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -22,6 +30,7 @@ pub struct Behaviour {
 pub struct Swarm {
     pub behaviour: libp2p::Swarm<Behaviour>,
     pub txpool_tx: Sender<Transaction>,
+    pub blockchain: Arc<Mutex<Blockchain>>,
 }
 
 pub struct Topic(gossipsub::IdentTopic);
@@ -60,6 +69,7 @@ impl Swarm {
     pub fn new(
         identity: &mut Keypair,
         txpool_tx: Sender<Transaction>,
+        blockchain: Arc<Mutex<Blockchain>>,
     ) -> Result<Self, Box<dyn Error>> {
         let swarm = libp2p::SwarmBuilder::with_existing_identity(identity.into_libp2p_keypair())
             .with_tokio()
@@ -98,6 +108,7 @@ impl Swarm {
         Ok(Swarm {
             behaviour: swarm,
             txpool_tx,
+            blockchain,
         })
     }
 
@@ -158,7 +169,19 @@ impl Swarm {
                             let _ = self.txpool_tx.send(tx).await;
                         }
                     }
-                    libcore::types::Message::Block(_) => todo!(),
+                    libcore::types::Message::Block(block) => {
+                        let blockchain = &mut self.blockchain.lock().await;
+                        let is_valid = block.verify(blockchain);
+                        println!(
+                            "got block with hash {:?}, valid = {is_valid}",
+                            block.header.hash
+                        );
+                        if is_valid {
+                            if let Err(err) = blockchain.push_block(block) {
+                                println!("blockchain update error: {}", err);
+                            }
+                        }
+                    }
                 }
             }
             SwarmEvent::IncomingConnection { send_back_addr, .. } => {

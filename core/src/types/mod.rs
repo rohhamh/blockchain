@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub mod common;
+
 pub mod block;
 pub mod blockchain;
 pub mod transaction;
