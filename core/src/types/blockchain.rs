@@ -17,10 +17,12 @@ pub struct Blockchain {
 
 impl Blockchain {
     pub fn new() -> Self {
-        Blockchain {
-            chain: vec![Block::genesis()],
+        let mut blockchain = Blockchain {
+            chain: Vec::new(),
             chain_index: HashMap::new(),
-        }
+        };
+        blockchain.push_block(&Block::genesis()).unwrap();
+        blockchain
     }
 
     pub fn get_latest_block(&self) -> &Block {

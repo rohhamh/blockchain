@@ -179,15 +179,17 @@ impl Swarm {
                             println!("got invalid block: {:?}", block.header.hash);
                         }
                         // TODO: A few cases can happen here,
-                        // 1.  Node receives a new block whose prev isn't available
-                        // 2.  Node receives a new block whose prev is available
-                        // 2.1 prev is the top block which means it should be pushed to the chain
+                        // 1.  Node receives a new block whose prev isn't available, in this case
+                        //     node should probably inquire from other nodes about the latest state
+                        //     of the blockchain.
+                        // 2.  Node receives a new block whose prev is available.
+                        // 2.1 prev is the top block which means it should be pushed to the chain.
                         // 2.2 prev isn't the top block, in this case the timestamp should be
                         //     checked, if it had been mined earlier than the block available, then
                         //     it should be replaced, however an old block shouldn't be replaced,
                         //     like when a block from several hours ago is published
                         //     block.header.timestamp seems very wrong here, probably the time of event arrival
-                        //     should be measured when two blocks arrive around the same time
+                        //     should be measured when two blocks arrive around the same time.
                         if blockchain
                             .get_block_by_hash(&block.header.prev_block_hash)
                             .is_none()
