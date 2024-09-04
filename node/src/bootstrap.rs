@@ -1,5 +1,13 @@
-use std::{collections::BinaryHeap, error::Error, sync::Arc};
+use std::{
+    collections::BinaryHeap,
+    error::Error,
+    fs,
+    io::{Read, Write},
+    path::Path,
+    sync::Arc,
+};
 
+use hex::ToHex;
 use libp2p::futures::StreamExt;
 use tokio::{
     select,
@@ -12,14 +20,17 @@ use tokio::{
 
 use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
-    crypto::keypair,
+    crypto::keypair::{self, Keypair},
     encode::serialize,
     types::{block::Block, blockchain::Blockchain, Message, Transaction},
 };
 
 impl NodeContext {
-    fn new(net: String, txpool_tx: Sender<Transaction>) -> Result<Self, Box<dyn Error>> {
-        let mut keypair = keypair::generate_keypair();
+    fn new(
+        net: String,
+        txpool_tx: Sender<Transaction>,
+        mut keypair: Keypair,
+    ) -> Result<Self, Box<dyn Error>> {
         let blockchain = Arc::new(Mutex::new(Blockchain::new()));
 
         Ok(Self {
@@ -58,11 +69,34 @@ impl NodeContext {
     }
 }
 
+fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
+    let key_path = Path::new(&data_dir).join("account.key");
+    if !Path::exists(&key_path) {
+        if let Some(parent) = key_path.parent() {
+            if !Path::exists(parent) {
+                fs::create_dir_all(parent)?;
+                println!("created directory {}", parent.to_string_lossy());
+            }
+        }
+        let keypair = keypair::generate_keypair();
+        let mut key_file = fs::File::create_new(key_path)?;
+        println!("new key generated {}", keypair.verifying_key.to_bytes().encode_hex::<String>());
+        key_file.write_all(keypair.signing_key.as_bytes())?;
+        return Ok(keypair);
+    }
+    let mut key_file = fs::File::open(key_path.clone())?;
+    assert_eq!(key_file.metadata()?.len(), 32);
+    let mut key_bytes: [u8; 32] = [0; 32];
+    let _ = key_file.read_exact(&mut key_bytes);
+    println!("recovered key from {}, key: {:?}", data_dir, key_bytes.encode_hex::<String>());
+    Ok(Keypair::from_bytes(key_bytes))
+}
+
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
     let (miner_tx, mut miner_rx) = mpsc::channel::<Block>(32);
 
-    let mut node = NodeContext::new(args.network, txpool_tx.clone())?;
+    let mut node = NodeContext::new(args.network, txpool_tx.clone(), get_keypair(args.data_dir)?)?;
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 

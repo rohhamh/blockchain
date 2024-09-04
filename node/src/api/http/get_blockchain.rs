@@ -9,6 +9,5 @@ pub async fn get_blockchain(
 ) -> impl IntoResponse {
     let body = &state.blockchain.lock().await;
     let json = Json(body.deref());
-    println!("Returning blockchain {:?}", json);
     json.into_response()
 }

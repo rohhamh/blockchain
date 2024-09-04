@@ -1,3 +1,6 @@
+use libcore::common::dirs;
+use std::path::Path;
+
 use clap::Parser;
 
 #[derive(Parser, Debug)]
@@ -17,4 +20,7 @@ pub struct Args {
 
     #[arg(long, default_value_t = String::from(super::DEFAULT_NETWORK))]
     pub network: String,
+
+    #[arg(long, default_value_t = dirs::home_dir().unwrap_or(Path::new("/").to_path_buf()).join(".blockchain").to_string_lossy().to_string())]
+    pub data_dir: String,
 }
