@@ -12,7 +12,7 @@ pub struct Blockchain {
     chain: Vec<Block>,
 
     #[serde(skip_serializing)]
-    chain_index: HashMap<Hash, Block>
+    chain_index: HashMap<Hash, (usize, Block)>
 }
 
 impl Blockchain {
@@ -31,13 +31,29 @@ impl Blockchain {
         U256::MAX / (u16::from(u8::MAX) * 100)
     }
 
-    pub fn push_block(&mut self, block: Block) -> std::result::Result<(), Box<dyn Error>> {
+    pub fn push_block(&mut self, block: &Block) -> std::result::Result<(), Box<dyn Error>> {
         if self.chain_index.contains_key(&block.header.hash) {
             return Err("already exists".into())
         }
         self.chain.push(block.clone());
-        self.chain_index.insert(block.header.hash.clone(), block);
+        self.chain_index.insert(block.header.hash.clone(), (self.chain.len() - 1, block.clone()));
         Ok(())
+    }
+
+    pub fn get_block_by_hash(&self, hash: &Hash) -> Option<&Block> {
+        if let Some((_, block)) = self.chain_index.get(hash) {
+            return Some(block)
+        }
+        None
+    }
+
+    pub fn replace_trailing_blocks(&mut self, from_block: &Block, mut new_blocks: Vec<Block>) -> Result<(), Box<dyn Error>> {
+        if let Some((idx, _)) = self.chain_index.get(&from_block.header.hash) {
+            self.chain.truncate(idx + 1);
+            self.chain.append(&mut new_blocks);
+            return Ok(());
+        }
+        Err("from_block not found".into())
     }
 }
 

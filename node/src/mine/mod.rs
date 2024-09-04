@@ -65,7 +65,7 @@ pub async fn mine(
                 i,
             );
             let block = Block::new(block_header.clone(), buffer.clone().to_vec());
-            let _ = blockchain.push_block(block.clone());
+            let _ = blockchain.push_block(&block);
             buffer.clear();
             println!(
                 "Mined {} after {} tries",

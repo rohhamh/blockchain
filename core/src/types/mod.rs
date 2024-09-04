@@ -3,9 +3,12 @@ use serde::{Deserialize, Serialize};
 pub mod common;
 
 pub mod block;
+
 pub mod blockchain;
+pub use blockchain::*;
+
 pub mod transaction;
-pub use transaction::Transaction;
+pub use transaction::*;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Message {

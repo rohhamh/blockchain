@@ -58,7 +58,7 @@ impl NodeContext {
         let endpoint = format!("{}:{}", http_listen_address, http_listen_port);
         let listener = tokio::net::TcpListener::bind(endpoint.clone())
             .await
-            .expect("http-server failed to listen on given host and port");
+            .expect("http-server failed to bind to given host and port");
         println!("HTTP server listening on {}", endpoint);
 
         tokio::spawn(api::http::start(

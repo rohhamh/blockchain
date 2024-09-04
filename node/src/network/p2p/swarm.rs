@@ -1,10 +1,9 @@
 use libcore::{
     crypto::keypair::Keypair,
     encode,
-    types::{blockchain::Blockchain, Transaction},
+    types::{Blockchain, Transaction},
 };
 use libp2p::{
-    core::ConnectedPoint,
     gossipsub::{self, PublishError, ValidationMode},
     mdns,
     swarm::{NetworkBehaviour, SwarmEvent},
@@ -171,41 +170,69 @@ impl Swarm {
                     }
                     libcore::types::Message::Block(block) => {
                         let blockchain = &mut self.blockchain.lock().await;
-                        let is_valid = block.verify(blockchain);
+                        let is_valid = block.verify_hash();
                         println!(
                             "got block with hash {:?}, valid = {is_valid}",
-                            block.header.hash
+                            block.header.hash.clone()
                         );
-                        if is_valid {
-                            if let Err(err) = blockchain.push_block(block) {
+                        if !is_valid {
+                            println!("got invalid block: {:?}", block.header.hash);
+                        }
+                        // TODO: A few cases can happen here,
+                        // 1.  Node receives a new block whose prev isn't available
+                        // 2.  Node receives a new block whose prev is available
+                        // 2.1 prev is the top block which means it should be pushed to the chain
+                        // 2.2 prev isn't the top block, in this case the timestamp should be
+                        //     checked, if it had been mined earlier than the block available, then
+                        //     it should be replaced, however an old block shouldn't be replaced,
+                        //     like when a block from several hours ago is published
+                        //     block.header.timestamp seems very wrong here, probably the time of event arrival
+                        //     should be measured when two blocks arrive around the same time
+                        if blockchain
+                            .get_block_by_hash(&block.header.prev_block_hash)
+                            .is_none()
+                        {
+                            todo!("handle received blocks whose prev isn't available, should probably keep them as pending blocks upto some point in time in case the node isn't up to date with the global blockchain state")
+                        } else {
+                            let latest_block = blockchain.get_latest_block();
+                            if latest_block.header.prev_block_hash == block.header.prev_block_hash {
+                                if block.header.timestamp < latest_block.header.timestamp {
+                                    let blockchain = &mut self.blockchain.lock().await;
+                                    let _ = blockchain
+                                        .replace_trailing_blocks(latest_block, vec![block]);
+                                }
+                                return;
+                            }
+                            if let Err(err) = blockchain.push_block(&block) {
                                 println!("blockchain update error: {}", err);
                             }
-                        }
+                        };
                     }
                 }
             }
-            SwarmEvent::IncomingConnection { send_back_addr, .. } => {
-                println!("Incoming Connection from {send_back_addr}")
-            }
-            SwarmEvent::ConnectionClosed {
-                endpoint: ConnectedPoint::Dialer { address, .. },
-                ..
-            } => println!("ConnectionClosed: {address}",),
-            SwarmEvent::ConnectionEstablished {
-                endpoint: ConnectedPoint::Dialer { address, .. },
-                ..
-            } => {
-                println!("ConnectionEstablished: {address}");
-            }
-            SwarmEvent::Behaviour(event) => println!("{event:?}"),
-            x => {
-                println!("Unhandled event: {:?}", x);
-                print_type_of(&x, "Unhandled event type name");
-            }
+            //SwarmEvent::IncomingConnection { send_back_addr, .. } => {
+            //    println!("Incoming Connection from {send_back_addr}")
+            //}
+            //SwarmEvent::ConnectionClosed {
+            //    endpoint: ConnectedPoint::Dialer { address, .. },
+            //    ..
+            //} => println!("ConnectionClosed: {address}",),
+            //SwarmEvent::ConnectionEstablished {
+            //    endpoint: ConnectedPoint::Dialer { address, .. },
+            //    ..
+            //} => {
+            //    println!("ConnectionEstablished: {address}");
+            //}
+            //SwarmEvent::Behaviour(event) => println!("{event:?}"),
+            //x => {
+            //    println!("Unhandled event: {:?}", x);
+            //    print_type_of(&x, "Unhandled event type name");
+            //}
+            _ => (),
         }
     }
 }
 
-fn print_type_of<T>(_: &T, info: &str) {
-    println!("{info}: {}", std::any::type_name::<T>());
-}
+//fn print_type_of<T>(_: &T, info: &str) {
+//    println!("{info}: {}", std::any::type_name::<T>());
+//}

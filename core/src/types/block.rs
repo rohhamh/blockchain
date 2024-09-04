@@ -71,16 +71,16 @@ impl Block {
         }
     }
 
-    pub fn verify(&self, blockchain: &Blockchain) -> bool {
-        let prev_block_hash = &blockchain.get_latest_block().header.hash;
+    pub fn verify_hash(&self) -> bool {
+        let prev_block_hash = self.header.prev_block_hash.clone();
         let merkle_root_hash = self.transactions.get_merkle_root();
-        let to_be_mined = [
+        let mined_data = [
             &self.header.nonce.to_be_bytes()[..],
             &prev_block_hash[..],
             &merkle_root_hash[..],
         ]
         .concat();
-        let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
+        let hash: [u8; 32] = Sha3_256::new().chain_update(mined_data).finalize().into();
         let hash: U256 = hash.into();
         hash == self.header.hash.clone().into() && hash < self.header.difficulty_bits
     }
