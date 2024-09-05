@@ -2,10 +2,10 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use crate::crypto::keypair::Keypair;
 
-use super::common::Hash;
+use super::common::{Hash, serialize_vec_option, deserialize_vec_option};
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
+use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
-use serde_with::{serde_as, skip_serializing_none, Bytes};
 use sha3::{Digest, Sha3_256};
 
 pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
@@ -26,14 +26,16 @@ pub enum Version {
     One,
 }
 
-#[skip_serializing_none]
-#[serde_as]
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub struct TxData {
     version: Version,
     nonce: u128,
     amount: i128,
-    recipient: [u8; 32],
+    recipient: U256,
+    #[serde(
+        serialize_with = "serialize_vec_option",
+        deserialize_with = "deserialize_vec_option"
+    )]
     data: Option<Vec<u8>>,
 }
 
@@ -42,7 +44,7 @@ impl TxData {
         version: Version,
         nonce: u128,
         amount: i128,
-        recipient: [u8; 32],
+        recipient: U256,
         data: Option<Vec<u8>>,
     ) -> Self {
         TxData {
@@ -55,15 +57,12 @@ impl TxData {
     }
 }
 
-#[serde_as]
 #[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct Transaction {
     pub inner: TxData,
     pub hash: Option<Hash>,
-    #[serde_as(as = "Option<Bytes>")]
-    signature: Option<[u8; 64]>,
-    #[serde_as(as = "Option<Bytes>")]
-    pub sender: Option<[u8; 32]>,
+    signature: Option<U512>,
+    pub sender: Option<U256>,
 }
 
 impl VecMerkleHash for Vec<Transaction> {}
@@ -93,8 +92,8 @@ impl Transaction {
     pub fn new(
         inner: TxData,
         hash: Option<Hash>,
-        signature: Option<[u8; 64]>,
-        sender: Option<[u8; 32]>,
+        signature: Option<U512>,
+        sender: Option<U256>,
     ) -> Self {
         Transaction {
             inner,
@@ -107,7 +106,7 @@ impl Transaction {
     pub fn sign_and_update(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
-        self.signature = Some(signature);
+        self.signature = Some(signature.into());
         Ok(signature)
     }
 
@@ -117,8 +116,9 @@ impl Transaction {
     ) -> Result<[u8; 64], Box<dyn Error>> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = keypair.signing_key.sign(&inner).to_bytes();
-        self.signature = Some(signature);
-        self.sender = Some(*keypair.verifying_key.as_bytes());
+        self.signature = Some(signature.into());
+        let verifying_key: &[u8; 32] = keypair.verifying_key.as_bytes();
+        self.sender = Some((*verifying_key).into());
         Ok(signature)
     }
 
@@ -143,7 +143,8 @@ impl Transaction {
             return Err("No signature".into());
         }
         let inner = crate::encode::serialize(&self.inner)?;
-        let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap())?;
-        Ok(verifying_key.verify_strict(inner.as_slice(), &self.signature.unwrap().into())?)
+        let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
+        let signature: [u8; 64] = self.signature.unwrap().into();
+        Ok(verifying_key.verify_strict(inner.as_slice(), &signature.into())?)
     }
 }

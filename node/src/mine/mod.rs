@@ -38,10 +38,11 @@ pub async fn mine(
             }
         }
 
+        // FIX: release blockchain lock in each loop
+        let mut blockchain = blockchain.lock().await;
+        let prev_block_hash: [u8; 32] = blockchain.get_latest_block().header.hash.clone().into();
         for i in 0..u128::MAX {
-            let mut blockchain = blockchain.lock().await;
-            let prev_block_hash = blockchain.get_latest_block().header.hash.clone();
-            let merkle_root_hash = buffer.get_merkle_root();
+            let merkle_root_hash: [u8; 32] = buffer.get_merkle_root().into();
             let to_be_mined = [
                 &i.to_be_bytes()[..],
                 &prev_block_hash[..],
@@ -55,8 +56,8 @@ pub async fn mine(
 
             let block_header = block::Header::new(
                 hash.into(),
-                prev_block_hash,
-                merkle_root_hash,
+                prev_block_hash.into(),
+                merkle_root_hash.into(),
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap()
@@ -64,15 +65,15 @@ pub async fn mine(
                 blockchain.get_difficulty(),
                 i,
             );
-            let block = Block::new(block_header.clone(), buffer.clone().to_vec());
-            let _ = blockchain.push_block(&block);
+            let mined_block = Block::new(block_header.clone(), buffer.clone().to_vec());
+            let _ = blockchain.push_block(mined_block.clone());
             buffer.clear();
             println!(
-                "Mined {} after {} tries",
-                encode(block.header.hash.clone()),
-                block.header.nonce
+                "Mined {:?} after {} tries",
+                mined_block.header.hash.clone(),
+                mined_block.header.nonce
             );
-            let _ = announcer.send(block).await;
+            let _ = announcer.send(mined_block).await;
             break;
         }
         buffer.iter_mut().for_each(|trx| pool.push(trx.clone()))

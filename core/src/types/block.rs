@@ -51,7 +51,7 @@ impl Block {
     }
 
     pub fn genesis() -> Self {
-        let tx = TxData::new(Version::One, 0, 0, [0; 32], None);
+        let tx = TxData::new(Version::One, 0, 0, [0; 32].into(), None);
         let genesis_transaction = Transaction::new(tx, None, None, None);
         Block {
             transactions: vec![genesis_transaction],
@@ -69,8 +69,8 @@ impl Block {
     }
 
     pub fn verify_hash(&self) -> bool {
-        let prev_block_hash = self.header.prev_block_hash.clone();
-        let merkle_root_hash = self.transactions.get_merkle_root();
+        let prev_block_hash: [u8; 32] = self.header.prev_block_hash.clone().into();
+        let merkle_root_hash: [u8; 32] = self.transactions.get_merkle_root().into();
         let mined_data = [
             &self.header.nonce.to_be_bytes()[..],
             &prev_block_hash[..],

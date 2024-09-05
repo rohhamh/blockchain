@@ -9,10 +9,10 @@ use super::common::Hash;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
-    chain: Vec<Block>,
+    pub chain: Vec<Block>,
 
     #[serde(skip_serializing)]
-    chain_index: HashMap<Hash, (usize, Block)>
+    chain_index: HashMap<Hash, (usize, Block)>,
 }
 
 impl Blockchain {
@@ -21,7 +21,7 @@ impl Blockchain {
             chain: Vec::new(),
             chain_index: HashMap::new(),
         };
-        blockchain.push_block(&Block::genesis()).unwrap();
+        blockchain.push_block(Block::genesis()).unwrap();
         blockchain
     }
 
@@ -30,28 +30,34 @@ impl Blockchain {
     }
 
     pub fn get_difficulty(&self) -> U256 {
-        U256::MAX / (u16::from(u8::MAX) * 100)
+        U256::MAX / (u16::from(u8::MAX) * 200)
     }
 
-    pub fn push_block(&mut self, block: &Block) -> std::result::Result<(), Box<dyn Error>> {
+    pub fn push_block(&mut self, block: Block) -> std::result::Result<(), Box<dyn Error>> {
         if self.chain_index.contains_key(&block.header.hash) {
-            return Err("already exists".into())
+            return Err("already exists".into());
         }
         self.chain.push(block.clone());
-        self.chain_index.insert(block.header.hash.clone(), (self.chain.len() - 1, block.clone()));
+        self.chain_index
+            .insert(block.header.hash.clone(), (self.chain.len() - 1, block));
         Ok(())
     }
 
     pub fn get_block_by_hash(&self, hash: &Hash) -> Option<&Block> {
         if let Some((_, block)) = self.chain_index.get(hash) {
-            return Some(block)
+            return Some(block);
         }
         None
     }
 
-    pub fn replace_trailing_blocks(&mut self, from_block: &Block, mut new_blocks: Vec<Block>) -> Result<(), Box<dyn Error>> {
+    pub fn replace_trailing_blocks(
+        &mut self,
+        from_block: &Block,
+        mut new_blocks: Vec<Block>,
+    ) -> Result<(), Box<dyn Error>> {
         if let Some((idx, _)) = self.chain_index.get(&from_block.header.hash) {
-            self.chain.truncate(idx + 1);
+            // TODO: idx + 1?
+            self.chain.truncate(*idx);
             self.chain.append(&mut new_blocks);
             return Ok(());
         }

@@ -1,14 +1,15 @@
 use std::ops::{Deref, DerefMut};
 
-use hex::ToHex;
 use primitive_types::U256;
-use serde::{de::Visitor, Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use impl_serde::serialize;
 
-#[derive(Debug, Clone, std::hash::Hash, Ord, PartialOrd, Eq, PartialEq)]
-pub struct Hash(pub [u8; 32]);
+#[derive(Debug, Clone, std::hash::Hash, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct Hash(pub U256);
 
 impl Deref for Hash {
-    type Target = [u8; 32];
+    type Target = U256;
 
     fn deref(&self) -> &Self::Target {
         &self.0
@@ -21,62 +22,56 @@ impl DerefMut for Hash {
     }
 }
 
-impl From<[u8; 32]> for super::common::Hash {
-    fn from(val: [u8; 32]) -> Self {
-        Hash(val)
-    }
-}
-
 impl From<Hash> for U256 {
     fn from(val: Hash) -> Self {
-        val.0.into()
+        val.0
     }
 }
 
 impl AsRef<[u8]> for super::common::Hash {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        let ptr = self.0.as_ref() as *const [u64] as *const u8;
+        unsafe { std::slice::from_raw_parts(ptr, 32) }
     }
 }
 
-impl Serialize for Hash {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        let hash = self.0;
-        let hash_hex: String = hash.encode_hex();
-        serializer.serialize_str(&hash_hex)
+impl From<U256> for Hash {
+    fn from(val: U256) -> Self {
+        Hash(val)
     }
 }
 
-struct HashVisitor;
-
-impl<'de> Visitor<'de> for HashVisitor {
-    type Value = Hash;
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        formatter.write_str("a 32 byte hex string")
-    }
-
-    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-    where
-        E: serde::de::Error,
-    {
-        let mut hash = [0u8; 32];
-        match hex::decode_to_slice(v.as_bytes(), &mut hash) {
-            Ok(_) => (),
-            Err(err) => return Err(E::custom(err)),
-        };
-        Ok(hash.into())
+impl From<[u8; 32]> for Hash {
+    fn from(value: [u8; 32]) -> Self {
+        Hash(value.into())
     }
 }
 
-impl<'de> Deserialize<'de> for Hash {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        deserializer.deserialize_str(HashVisitor)
+impl From<Hash> for [u8; 32] {
+    fn from(value: Hash) -> Self {
+        value.0.into()
+    }
+}
+
+pub fn serialize_vec_option<S>(
+    maybe_vec: &Option<Vec<u8>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    if let Some(vec) = maybe_vec {
+        serialize::serialize(vec, serializer)
+    } else {
+        serializer.serialize_none()
+    }
+}
+pub fn deserialize_vec_option<'de, D>(deserializer: D) -> Result<Option<Vec<u8>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    match serialize::deserialize(deserializer) {
+        Ok(val) => Ok(Some(val)),
+        Err(err) => Err(err),
     }
 }

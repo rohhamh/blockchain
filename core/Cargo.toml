@@ -35,3 +35,4 @@ serde = { version = "1.0.208", features = ["derive"] }
 serde_with = "3.9.0"
 primitive-types = { version = "0.12.2", features = ["serde"] }
 dirs = "5.0.1"
+impl-serde = "0.4.0"

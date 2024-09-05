@@ -891,6 +891,7 @@ dependencies = [
  "dirs",
  "ed25519-dalek",
  "hex",
+ "impl-serde",
  "libp2p",
  "primitive-types",
  "rand",

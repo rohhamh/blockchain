@@ -4,9 +4,7 @@ use axum::{extract::State, response::IntoResponse, Json};
 
 use super::AppState;
 
-pub async fn get_blockchain(
-    State(state): State<Arc<AppState>>,
-) -> impl IntoResponse {
+pub async fn get_blockchain(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let body = &state.blockchain.lock().await;
     let json = Json(body.deref());
     json.into_response()

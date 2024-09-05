@@ -204,8 +204,8 @@ impl Swarm {
                                 }
                                 return;
                             }
-                            if let Err(err) = blockchain.push_block(&block) {
-                                println!("blockchain update error: {}", err);
+                            if let Err(err) = blockchain.push_block(block.clone()) {
+                                println!("blockchain push_block error: {}", err);
                             }
                         };
                     }
