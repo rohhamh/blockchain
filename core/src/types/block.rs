@@ -1,13 +1,10 @@
+use super::common::Hash;
 use chrono::{self};
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
-use super::common::Hash;
 
-use super::{
-    blockchain::Blockchain,
-    transaction::{Transaction, TxData, VecMerkleHash, Version},
-};
+use super::transaction::{Transaction, TxData, VecMerkleHash, Version};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
@@ -54,7 +51,7 @@ impl Block {
     }
 
     pub fn genesis() -> Self {
-        let tx = TxData::new(Version::One, 0, 0, [0; 32].into(), None);
+        let tx = TxData::new(Version::One, 0, 0, [0; 32], None);
         let genesis_transaction = Transaction::new(tx, None, None, None);
         Block {
             transactions: vec![genesis_transaction],

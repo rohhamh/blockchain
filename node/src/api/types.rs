@@ -32,7 +32,7 @@ impl From<Transaction> for TxData {
             transaction::Version::One,
             0,
             value.amount,
-            hash.into(),
+            hash,
             value.data.map(|d| d.as_bytes().to_vec()),
         )
     }

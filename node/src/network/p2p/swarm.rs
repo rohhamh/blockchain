@@ -199,9 +199,8 @@ impl Swarm {
                             let latest_block = blockchain.get_latest_block();
                             if latest_block.header.prev_block_hash == block.header.prev_block_hash {
                                 if block.header.timestamp < latest_block.header.timestamp {
-                                    let blockchain = &mut self.blockchain.lock().await;
                                     let _ = blockchain
-                                        .replace_trailing_blocks(latest_block, vec![block]);
+                                        .replace_trailing_blocks(&latest_block, vec![block]);
                                 }
                                 return;
                             }

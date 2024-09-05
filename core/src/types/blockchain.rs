@@ -25,8 +25,8 @@ impl Blockchain {
         blockchain
     }
 
-    pub fn get_latest_block(&self) -> &Block {
-        self.chain.last().unwrap()
+    pub fn get_latest_block(&self) -> Block {
+        self.chain.last().unwrap().clone()
     }
 
     pub fn get_difficulty(&self) -> U256 {
