@@ -55,6 +55,7 @@ impl Blockchain {
         from_block: &Block,
         mut new_blocks: Vec<Block>,
     ) -> Result<(), Box<dyn Error>> {
+        // TODO: update index
         if let Some((idx, _)) = self.chain_index.get(&from_block.header.hash) {
             // TODO: idx + 1?
             self.chain.truncate(*idx);

@@ -19,6 +19,7 @@ pub async fn mine(
     announcer: Sender<Block>,
     txpool: Arc<Mutex<BinaryHeap<Transaction>>>,
 ) {
+    // TODO: check optimal capacity
     let buffer = &mut Vec::with_capacity(20);
     loop {
         let mut pool = txpool.lock().await;
@@ -39,12 +40,12 @@ pub async fn mine(
 
         // FIX: release blockchain lock in each loop
         let mut blockchain = blockchain.lock().await;
-        let prev_block_hash: [u8; 32] = blockchain.get_latest_block().header.hash.clone().into();
+        let parent_hash: [u8; 32] = blockchain.get_latest_block().header.hash.clone().into();
         for i in 0..u128::MAX {
             let merkle_root_hash: [u8; 32] = buffer.get_merkle_root().into();
             let to_be_mined = [
                 &i.to_be_bytes()[..],
-                &prev_block_hash[..],
+                &parent_hash[..],
                 &merkle_root_hash[..],
             ]
             .concat();
@@ -55,7 +56,7 @@ pub async fn mine(
 
             let block_header = block::Header::new(
                 hash.into(),
-                prev_block_hash.into(),
+                parent_hash.into(),
                 merkle_root_hash.into(),
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)

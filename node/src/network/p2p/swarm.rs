@@ -179,7 +179,7 @@ impl Swarm {
                             println!("got invalid block: {:?}", block.header.hash);
                         }
                         // TODO: A few cases can happen here,
-                        // 1.  Node receives a new block whose prev isn't available, in this case
+                        // 1.  Node receives a new block whose parent isn't available, in this case
                         //     node should probably inquire from other nodes about the latest state
                         //     of the blockchain.
                         // 2.  Node receives a new block whose prev is available.

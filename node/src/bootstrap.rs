@@ -94,7 +94,6 @@ fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
-    let (miner_tx, mut miner_rx) = mpsc::channel::<Block>(32);
 
     let mut node = NodeContext::new(args.network, txpool_tx.clone(), get_keypair(args.data_dir)?)?;
 
@@ -104,6 +103,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
 
+    let (miner_tx, mut miner_rx) = mpsc::channel::<Block>(32);
     let mut miner_handle = tokio::spawn(mine::mine(
         node.blockchain.clone(),
         txpool_rx,
@@ -112,7 +112,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     ));
 
     let mut api_rx = node.api_channels.1;
-
     loop {
         select! {
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
