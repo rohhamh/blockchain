@@ -2,7 +2,8 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use crate::crypto::keypair::Keypair;
 
-use super::common::{Hash, serialize_vec_option, deserialize_vec_option};
+use super::Hash;
+use crate::common::{serialize_vec_option, deserialize_vec_option};
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};

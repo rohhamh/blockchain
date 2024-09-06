@@ -1,4 +1,4 @@
-use libcore::types::transaction::{self, TxData};
+use libcore::primitives::transaction::{self, TxData};
 use libp2p::futures::channel::oneshot;
 use std::error::Error;
 

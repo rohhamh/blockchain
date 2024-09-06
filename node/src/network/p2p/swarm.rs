@@ -1,7 +1,7 @@
 use libcore::{
     crypto::keypair::Keypair,
     encode,
-    types::{Blockchain, Transaction},
+    primitives::{Blockchain, Transaction},
 };
 use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
@@ -150,7 +150,7 @@ impl Swarm {
                 message_id: id,
                 message,
             })) => {
-                let msg = match encode::deserialize::<libcore::types::Message>(&message.data) {
+                let msg = match encode::deserialize::<libcore::primitives::Message>(&message.data) {
                     Ok(val) => val,
                     Err(err) => {
                         println!(
@@ -162,13 +162,13 @@ impl Swarm {
                     }
                 };
                 match msg {
-                    libcore::types::Message::Transaction(tx) => {
+                    libcore::primitives::Message::Transaction(tx) => {
                         let result = tx.verify();
                         if result.is_ok() {
                             let _ = self.txpool_tx.send(tx).await;
                         }
                     }
-                    libcore::types::Message::Block(block) => {
+                    libcore::primitives::Message::Block(block) => {
                         let blockchain = &mut self.blockchain.lock().await;
                         let is_valid = block.verify_hash();
                         println!(

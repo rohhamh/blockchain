@@ -1,7 +1,7 @@
 mod make_transaction;
 mod get_blockchain;
 
-use libcore::types::blockchain::Blockchain;
+use libcore::primitives::blockchain::Blockchain;
 use make_transaction::make_transaction;
 
 use std::sync::Arc;

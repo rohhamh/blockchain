@@ -5,7 +5,7 @@ use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
 use super::block::Block;
-use super::common::Hash;
+use super::hash::Hash;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {

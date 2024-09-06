@@ -1,8 +1,7 @@
 use std::ops::{Deref, DerefMut};
 
 use primitive_types::U256;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use impl_serde::serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, std::hash::Hash, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(transparent)]
@@ -29,7 +28,7 @@ impl From<Hash> for U256 {
 }
 
 // WARN: Might be wrong
-impl AsRef<[u8]> for super::common::Hash {
+impl AsRef<[u8]> for super::hash::Hash {
     fn as_ref(&self) -> &[u8] {
         let ptr = self.0.as_ref() as *const [u64] as *const u8;
         unsafe { std::slice::from_raw_parts(ptr, 32) }
@@ -51,28 +50,5 @@ impl From<[u8; 32]> for Hash {
 impl From<Hash> for [u8; 32] {
     fn from(value: Hash) -> Self {
         value.0.into()
-    }
-}
-
-pub fn serialize_vec_option<S>(
-    maybe_vec: &Option<Vec<u8>>,
-    serializer: S,
-) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    if let Some(vec) = maybe_vec {
-        serialize::serialize(vec, serializer)
-    } else {
-        serializer.serialize_none()
-    }
-}
-pub fn deserialize_vec_option<'de, D>(deserializer: D) -> Result<Option<Vec<u8>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    match serialize::deserialize(deserializer) {
-        Ok(val) => Ok(Some(val)),
-        Err(err) => Err(err),
     }
 }

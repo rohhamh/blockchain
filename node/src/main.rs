@@ -13,12 +13,12 @@ use tokio::sync::{
 };
 
 struct NodeContext {
-    blockchain: Arc<Mutex<libcore::types::blockchain::Blockchain>>,
+    blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
     keypair: libcore::crypto::keypair::Keypair,
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
     swarm: network::p2p::Swarm,
     net: String,
-    txpool: Arc<Mutex<BinaryHeap<libcore::types::transaction::Transaction>>>,
+    txpool: Arc<Mutex<BinaryHeap<libcore::primitives::transaction::Transaction>>>,
 }
 
 #[tokio::main]

@@ -1,4 +1,4 @@
-use super::common::Hash;
+use super::hash::Hash;
 use chrono::{self};
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};

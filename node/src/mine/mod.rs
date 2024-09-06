@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
 
 use libcore::crypto::hash::{Digest, Sha3_256};
-use libcore::types::{
+use libcore::primitives::{
     block::{self, Block},
     blockchain::Blockchain,
     transaction::{Transaction, VecMerkleHash},

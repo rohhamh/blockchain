@@ -22,7 +22,7 @@ use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
-    types::{block::Block, blockchain::Blockchain, Message, Transaction},
+    primitives::{block::Block, Blockchain, Message, Transaction},
 };
 
 impl NodeContext {
