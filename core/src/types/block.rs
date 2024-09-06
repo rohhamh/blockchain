@@ -9,7 +9,7 @@ use super::transaction::{Transaction, TxData, VecMerkleHash, Version};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
     pub hash: Hash,
-    pub prev_block_hash: Hash,
+    pub parent_hash: Hash,
     pub merkle_root_hash: Hash,
     pub timestamp: u128,
     pub difficulty_bits: U256,
@@ -19,7 +19,7 @@ pub struct Header {
 impl Header {
     pub fn new(
         hash: Hash,
-        prev_block_hash: Hash,
+        parent_hash: Hash,
         merkle_root_hash: Hash,
         timestamp: u128,
         difficulty_bits: U256,
@@ -27,7 +27,7 @@ impl Header {
     ) -> Self {
         Header {
             hash,
-            prev_block_hash,
+            parent_hash,
             merkle_root_hash,
             timestamp,
             difficulty_bits,
@@ -60,7 +60,7 @@ impl Block {
                 timestamp: chrono::DateTime::parse_from_rfc3339("2024-07-18T13:44:18+03:30")
                     .unwrap()
                     .timestamp_millis() as u128,
-                prev_block_hash: [0; 32].into(),
+                parent_hash: [0; 32].into(),
                 merkle_root_hash: [0; 32].into(),
                 difficulty_bits: 0.into(),
                 nonce: 0,
@@ -69,7 +69,7 @@ impl Block {
     }
 
     pub fn verify_hash(&self) -> bool {
-        let prev_block_hash: [u8; 32] = self.header.prev_block_hash.clone().into();
+        let prev_block_hash: [u8; 32] = self.header.parent_hash.clone().into();
         let merkle_root_hash: [u8; 32] = self.transactions.get_merkle_root().into();
         let mined_data = [
             &self.header.nonce.to_be_bytes()[..],

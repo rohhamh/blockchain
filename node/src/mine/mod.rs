@@ -1,4 +1,3 @@
-use hex::encode;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};

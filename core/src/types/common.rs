@@ -28,6 +28,7 @@ impl From<Hash> for U256 {
     }
 }
 
+// WARN: Might be wrong
 impl AsRef<[u8]> for super::common::Hash {
     fn as_ref(&self) -> &[u8] {
         let ptr = self.0.as_ref() as *const [u64] as *const u8;

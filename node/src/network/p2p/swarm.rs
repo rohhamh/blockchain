@@ -191,13 +191,13 @@ impl Swarm {
                         //     block.header.timestamp seems very wrong here, probably the time of event arrival
                         //     should be measured when two blocks arrive around the same time.
                         if blockchain
-                            .get_block_by_hash(&block.header.prev_block_hash)
+                            .get_block_by_hash(&block.header.parent_hash)
                             .is_none()
                         {
                             todo!("handle received blocks whose prev isn't available, should probably keep them as pending blocks upto some point in time in case the node isn't up to date with the global blockchain state")
                         } else {
                             let latest_block = blockchain.get_latest_block();
-                            if latest_block.header.prev_block_hash == block.header.prev_block_hash {
+                            if latest_block.header.parent_hash == block.header.parent_hash {
                                 if block.header.timestamp < latest_block.header.timestamp {
                                     let _ = blockchain
                                         .replace_trailing_blocks(&latest_block, vec![block]);

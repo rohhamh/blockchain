@@ -9,7 +9,7 @@ use super::common::Hash;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
-    pub chain: Vec<Block>,
+    chain: Vec<Block>,
 
     #[serde(skip_serializing)]
     chain_index: HashMap<Hash, (usize, Block)>,

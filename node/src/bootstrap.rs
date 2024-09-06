@@ -136,9 +136,9 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                         };
                         match node.swarm.publish(&node.net, &to_publish) {
                             Ok(_) => {
-                                    let _ = txpool_tx.send(tx).await;
-                                    Ok(())
-                                },
+                                let _ = txpool_tx.send(tx).await;
+                                Ok(())
+                            },
                             Err(err) => Err(err.into()),
                         }
                     },
