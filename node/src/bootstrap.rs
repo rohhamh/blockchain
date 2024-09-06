@@ -120,10 +120,10 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 let result = api::validate::validate_api_message(&message);
                 if let Err(error) = result {
                     println!("invalid message {:?}", message);
-                    let _ = message.message_channel.send(Err(error));
+                    let _ = message.rsp.send(Err(error));
                     continue;
                 }
-                let result: Result<(), Box<dyn Error + Send + Sync>> = match message.message {
+                let result: Result<(), Box<dyn Error + Send + Sync>> = match message.msg {
                     api::types::Message::MakeTransaction(api_tx) => {
                         let mut tx = Transaction::new(api_tx.into(), None, None, None);
                         if let Err(error) = tx.sign_and_update_and_set_sender(&mut node.keypair) {
@@ -144,7 +144,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                     },
                     api::types::Message::String(_) => todo!(),
                 };
-                let _ = message.message_channel.send(result);
+                let _ = message.rsp.send(result);
             },
             msg = miner_rx.recv() => if let Some(message) = msg {
                 let to_publish = match serialize(&Message::Block(message)) {

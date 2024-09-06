@@ -39,8 +39,8 @@ impl From<Transaction> for TxData {
 
 #[derive(Debug)]
 pub struct Data {
-    pub message: Message,
-    pub message_channel: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
+    pub msg: Message,
+    pub rsp: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
 }
 
 #[derive(Debug)]
