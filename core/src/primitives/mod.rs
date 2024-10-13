@@ -12,6 +12,12 @@ pub use blockchain::*;
 pub mod transaction;
 pub use transaction::*;
 
+pub mod account_table;
+pub use account_table::*;
+
+pub mod ledger;
+pub use ledger::*;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Message {
     Block(block::Block),
