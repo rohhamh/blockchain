@@ -116,15 +116,12 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         select! {
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
             msg = api_rx.recv() => if let Some(message) = msg {
-                let result = api::validate::validate_api_message(&message);
-                if let Err(error) = result {
-                    println!("invalid message {:?}", message);
-                    let _ = message.rsp.send(Err(error));
-                    continue;
-                }
                 let result: Result<(), Box<dyn Error + Send + Sync>> = match message.msg {
-                    api::types::Message::MakeTransaction(api_tx) => {
-                        let mut tx = Transaction::new(api_tx.into(), None, None, None);
+                    api::Message::MakeTransaction(api_trx) => {
+                        if api_trx.recipient.len() != 32 {
+                            return Err("invalid recipient address".into())
+                        }
+                        let mut tx = Transaction::new(api_trx.into(), None, None, None);
                         if let Err(error) = tx.sign_and_update_and_set_sender(&mut node.keypair) {
                             return Err(Box::from(error.to_string()))
                         }
@@ -133,15 +130,18 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                             Ok(val) => val,
                             Err(err) => { return Err(err) },
                         };
+                        let _ = txpool_tx.send(tx).await;
                         match node.swarm.publish(&node.net, &to_publish) {
                             Ok(_) => {
-                                let _ = txpool_tx.send(tx).await;
                                 Ok(())
                             },
-                            Err(err) => Err(err.into()),
+                            Err(err) => {
+                                println!("Unhandled publish error {}", err);
+                                Ok(())
+                            },
                         }
                     },
-                    api::types::Message::String(_) => todo!(),
+                    api::Message::String(_) => todo!(),
                 };
                 let _ = message.rsp.send(result);
             },

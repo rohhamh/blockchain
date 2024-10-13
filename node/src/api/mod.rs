@@ -1,3 +1,3 @@
 pub mod http;
 pub mod types;
-pub mod validate;
+pub use types::*;
