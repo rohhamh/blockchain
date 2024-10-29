@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use super::block::Block;
 use super::hash::Hash;
+use super::AccountTable;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
     chain: Vec<Block>,
+    account_table: AccountTable,
 
     #[serde(skip_serializing)]
     chain_index: HashMap<Hash, (usize, Block)>,
@@ -20,6 +22,7 @@ impl Blockchain {
         let mut blockchain = Blockchain {
             chain: Vec::new(),
             chain_index: HashMap::new(),
+            account_table: AccountTable::new(vec![]),
         };
         blockchain.push_block(Block::genesis()).unwrap();
         blockchain
@@ -48,6 +51,18 @@ impl Blockchain {
             return Some(block);
         }
         None
+    }
+    
+    pub fn get_account_table(&self) -> &AccountTable {
+        &self.account_table
+    }
+
+    pub fn get_account_table_mut(&mut self) -> &mut AccountTable {
+        &mut self.account_table
+    }
+
+    pub fn set_account_table(&mut self, account_table: AccountTable) {
+        self.account_table = account_table;
     }
 
     pub fn replace_trailing_blocks(

@@ -1,3 +1,4 @@
+use primitive_types::U512;
 use serde::{Deserialize, Serialize};
 
 pub mod hash;
@@ -18,8 +19,19 @@ pub use account_table::*;
 pub mod ledger;
 pub use ledger::*;
 
-#[derive(Debug, Serialize, Deserialize)]
-pub enum Message {
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum PublishMessage {
     Block(block::Block),
     Transaction(transaction::Transaction),
+    GetAccountTableSize,
+    AskForAccountTable,
+    AccountRow(AccountRow)
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum PeerToPeerMessage {
+    GetAccountTableSize,
+    AccountTableSize(U512),
+    AskForAccountTable,
+    AccountTable(AccountTable),
 }

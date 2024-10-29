@@ -1,5 +1,5 @@
-mod make_transaction;
 mod get_blockchain;
+mod make_transaction;
 
 use libcore::primitives::blockchain::Blockchain;
 use make_transaction::make_transaction;
@@ -11,9 +11,9 @@ use axum::{
     Router,
 };
 
-use tokio::sync::{mpsc, Mutex};
-
 use super::types;
+use tokio::sync::{mpsc, Mutex};
+use tower_http::trace;
 
 #[derive(Debug)]
 struct AppState {
@@ -30,6 +30,11 @@ pub async fn start(
         .route("/", get(root))
         .route("/make-transaction", post(make_transaction))
         .route("/get-blockchain", get(get_blockchain::get_blockchain))
+        .layer(
+            trace::TraceLayer::new_for_http()
+                .make_span_with(trace::DefaultMakeSpan::new().level(tracing::Level::INFO))
+                .on_response(trace::DefaultOnResponse::new().level(tracing::Level::INFO)),
+        )
         .with_state(Arc::new(AppState { tx, blockchain }));
 
     axum::serve(listener, app).await.unwrap();

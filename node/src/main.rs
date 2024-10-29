@@ -11,6 +11,10 @@ use tokio::sync::{
     mpsc::{Receiver, Sender},
     Mutex,
 };
+use tracing_appender::non_blocking;
+use tracing_bunyan_formatter::{BunyanFormattingLayer, JsonStorageLayer};
+use tracing_log::LogTracer;
+use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
 struct NodeContext {
     blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
@@ -23,7 +27,18 @@ struct NodeContext {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    tracing_subscriber::fmt::init();
+    LogTracer::init().expect("Failed to set logger");
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new(tracing::Level::INFO.as_str()));
+    let (non_blocking_stdout, _stdout_guard) = non_blocking(std::io::stdout());
+    //let formatting_layer =
+        BunyanFormattingLayer::new("blockchain".into(), non_blocking_stdout.clone());
+    let subscriber = Registry::default()
+        .with(env_filter)
+        .with(JsonStorageLayer)
+        // .with(formatting_layer);
+        .with(tracing_subscriber::fmt::Layer::new().with_writer(non_blocking_stdout));
+    tracing::subscriber::set_global_default(subscriber).expect("Failed to set subscriber");
     bootstrap(cli::Args::parse()).await?;
     Ok(())
 }

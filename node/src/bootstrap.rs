@@ -9,6 +9,7 @@ use std::{
 
 use hex::ToHex;
 use libp2p::futures::StreamExt;
+use primitive_types::U256;
 use tokio::{
     select,
     sync::{
@@ -22,7 +23,7 @@ use crate::{api, cli, mine, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
-    primitives::{block::Block, Blockchain, Message, Transaction},
+    primitives::{block::Block, AccountRow, Blockchain, PublishMessage, Transaction},
 };
 
 impl NodeContext {
@@ -59,7 +60,7 @@ impl NodeContext {
         let listener = tokio::net::TcpListener::bind(endpoint.clone())
             .await
             .expect("http-server failed to bind to given host and port");
-        println!("HTTP server listening on {}", endpoint);
+        tracing::info!("HTTP server listening on {}", endpoint);
 
         tokio::spawn(api::http::start(
             listener,
@@ -75,12 +76,15 @@ fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
         if let Some(parent) = key_path.parent() {
             if !Path::exists(parent) {
                 fs::create_dir_all(parent)?;
-                println!("created directory {}", parent.to_string_lossy());
+                tracing::info!("created directory {}", parent.to_string_lossy());
             }
         }
         let keypair = keypair::generate_keypair();
         let mut key_file = fs::File::create_new(key_path)?;
-        println!("new key generated {}", keypair.verifying_key.to_bytes().encode_hex::<String>());
+        tracing::info!(
+            "new key generated {}",
+            keypair.verifying_key.to_bytes().encode_hex::<String>()
+        );
         key_file.write_all(keypair.signing_key.as_bytes())?;
         return Ok(keypair);
     }
@@ -88,7 +92,11 @@ fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
     assert_eq!(key_file.metadata()?.len(), 32);
     let mut key_bytes: [u8; 32] = [0; 32];
     let _ = key_file.read_exact(&mut key_bytes);
-    println!("recovered key from {}, key: {:?}", data_dir, key_bytes.encode_hex::<String>());
+    tracing::info!(
+        "recovered key from {}, key: {:?}",
+        data_dir,
+        key_bytes.encode_hex::<String>()
+    );
     Ok(Keypair::from_bytes(key_bytes))
 }
 
@@ -112,8 +120,40 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     ));
 
     let mut api_rx = node.api_channels.1;
+    let mut interval = tokio::time::interval_at(
+        tokio::time::Instant::now() + tokio::time::Duration::from_secs(5),
+        tokio::time::Duration::from_secs(5),
+    );
     loop {
+        let tick = interval.tick();
+        tokio::pin!(tick);
         select! {
+            _tick = &mut tick => {
+                match node.swarm.publish(&node.net, &serialize(&PublishMessage::GetAccountTableSize).unwrap()) {
+                    Err(err) => tracing::error!("GetAccountTableSize at tick error: {err}"),
+                    Ok(_) => {},
+                }
+                let mut blockchain = node.blockchain.lock().await;
+                let account_table = blockchain.get_account_table();
+                let accounts_len = account_table.accounts().len();
+                let public_key = node.keypair.verifying_key.as_bytes();
+                let public_key: U256 = public_key.into();
+                if !account_table.has(&public_key.into()) {
+                    // TODO: assign id and group according to blockchain
+                    let account_row = AccountRow {
+                        group: 0,
+                        id_in_group: 0,
+                        public_key: public_key.into(),
+                        foreign_platform_keys: vec![]
+                    };
+                    blockchain.get_account_table_mut().add(account_row.clone())?;
+                    let msg = PublishMessage::AccountRow(account_row);
+                    node.swarm.publish(
+                        &node.net,
+                        &serialize(&msg).unwrap()
+                    )?;
+                }
+            },
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
             msg = api_rx.recv() => if let Some(message) = msg {
                 let result: Result<(), Box<dyn Error + Send + Sync>> = match message.msg {
@@ -126,7 +166,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                             return Err(Box::from(error.to_string()))
                         }
                         if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
-                        let to_publish = match serialize(&Message::Transaction(tx.clone())) {
+                        let to_publish = match serialize(&PublishMessage::Transaction(tx.clone())) {
                             Ok(val) => val,
                             Err(err) => { return Err(err) },
                         };
@@ -136,7 +176,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                                 Ok(())
                             },
                             Err(err) => {
-                                println!("Unhandled publish error {}", err);
+                                tracing::info!("Unhandled publish error {}", err);
                                 Ok(())
                             },
                         }
@@ -146,7 +186,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 let _ = message.rsp.send(result);
             },
             msg = miner_rx.recv() => if let Some(message) = msg {
-                let to_publish = match serialize(&Message::Block(message)) {
+                let to_publish = match serialize(&PublishMessage::Block(message)) {
                     Ok(val) => val,
                     Err(err) => { return Err(err) },
                 };
@@ -154,14 +194,14 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
             },
             server_result = &mut http_server => {
                 match server_result {
-                    Ok(_) => println!("Graceful exit of HTTP server"),
+                    Ok(_) => tracing::info!("Graceful exit of HTTP server"),
                     Err(e) => panic!("HTTP server panic {e:?}"),
                 }
                 break;
             },
             miner_result = &mut miner_handle => {
                 match miner_result {
-                    Ok(_) => println!("Miner clean exit"),
+                    Ok(_) => tracing::info!("Miner clean exit"),
                     Err(e) => panic!("Miner error {e}"),
                 }
                 break;

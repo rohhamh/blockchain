@@ -1,16 +1,20 @@
 use libcore::{
     crypto::keypair::Keypair,
     encode,
-    primitives::{Blockchain, Transaction},
+    primitives::{Blockchain, PeerToPeerMessage, PublishMessage, Transaction},
 };
 use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
     mdns,
+    request_response::{self, ProtocolSupport},
     swarm::{NetworkBehaviour, SwarmEvent},
+    StreamProtocol,
 };
+use primitive_types::U512;
 use std::{
     error::Error,
     hash::{DefaultHasher, Hash, Hasher},
+    iter,
     ops::{Deref, DerefMut},
     sync::Arc,
     time::Duration,
@@ -24,6 +28,7 @@ use tokio::{
 pub struct Behaviour {
     pub gossipsub: gossipsub::Behaviour,
     pub mdns: mdns::tokio::Behaviour,
+    pub request_response: request_response::json::Behaviour<PeerToPeerMessage, PeerToPeerMessage>,
 }
 
 pub struct Swarm {
@@ -82,10 +87,13 @@ impl Swarm {
                     .heartbeat_interval(Duration::from_secs(10))
                     .validation_mode(ValidationMode::Strict)
                     .message_id_fn(|msg: &gossipsub::Message| {
+                        // TODO: change hasher
                         let mut s = DefaultHasher::new();
                         msg.data.hash(&mut s);
+                        msg.sequence_number.hash(&mut s);
                         gossipsub::MessageId::from(s.finish().to_string())
                     })
+                    .duplicate_cache_time(Duration::from_secs(1))
                     .build()
                     // Temporary hack because `build` does not return a proper `std::error::Error`.
                     .map_err(|msg| io::Error::new(io::ErrorKind::Other, msg))?;
@@ -99,7 +107,20 @@ impl Swarm {
                     mdns::Config::default(),
                     key.public().to_peer_id(),
                 )?;
-                Ok(Behaviour { gossipsub, mdns })
+
+                let req_res_protocols = iter::once((
+                    StreamProtocol::new("/net-protocol/1"),
+                    ProtocolSupport::Full,
+                ));
+                let req_res = request_response::json::Behaviour::<
+                    PeerToPeerMessage,
+                    PeerToPeerMessage,
+                >::new(req_res_protocols, Default::default());
+                Ok(Behaviour {
+                    gossipsub,
+                    mdns,
+                    request_response: req_res,
+                })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
             .build();
@@ -127,18 +148,16 @@ impl Swarm {
     }
 
     pub async fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
+        tracing::info!("Got event {:?}", event);
         match event {
-            SwarmEvent::NewListenAddr { address, .. } => println!("Listening on {address:?}"),
             SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
                 mdns::Event::Discovered(list) => {
                     for (peer_id, _multiaddr) in list {
-                        println!("mDNS discovered a new peer: {peer_id}");
                         self.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
                     }
                 }
                 mdns::Event::Expired(list) => {
                     for (peer_id, _multiaddr) in list {
-                        println!("mDNS discover peer has expired: {peer_id}");
                         self.behaviour_mut()
                             .gossipsub
                             .remove_explicit_peer(&peer_id);
@@ -150,10 +169,10 @@ impl Swarm {
                 message_id: id,
                 message,
             })) => {
-                let msg = match encode::deserialize::<libcore::primitives::Message>(&message.data) {
+                let msg = match encode::deserialize::<PublishMessage>(&message.data) {
                     Ok(val) => val,
                     Err(err) => {
-                        println!(
+                        tracing::info!(
                             "Conversion error: {}\nGot message: '{}' with id: {id} from peer: {peer_id}",
                             err,
                             String::from_utf8_lossy(&message.data),
@@ -162,21 +181,21 @@ impl Swarm {
                     }
                 };
                 match msg {
-                    libcore::primitives::Message::Transaction(tx) => {
+                    PublishMessage::Transaction(tx) => {
                         let result = tx.verify();
                         if result.is_ok() {
                             let _ = self.txpool_tx.send(tx).await;
                         }
                     }
-                    libcore::primitives::Message::Block(block) => {
+                    PublishMessage::Block(block) => {
                         let blockchain = &mut self.blockchain.lock().await;
                         let is_valid = block.verify_hash();
-                        println!(
+                        tracing::info!(
                             "got block with hash {:?}, valid = {is_valid}",
                             block.header.hash.clone()
                         );
                         if !is_valid {
-                            println!("got invalid block: {:?}", block.header.hash);
+                            tracing::info!("got invalid block: {:?}", block.header.hash);
                         }
                         // TODO: A few cases can happen here,
                         // 1.  Node receives a new block whose parent isn't available, in this case
@@ -205,30 +224,73 @@ impl Swarm {
                                 return;
                             }
                             if let Err(err) = blockchain.push_block(block.clone()) {
-                                println!("blockchain push_block error: {}", err);
+                                tracing::info!("blockchain push_block error: {}", err);
                             }
                         };
                     }
+                    PublishMessage::GetAccountTableSize => {
+                        let blockchain = self.blockchain.clone().lock_owned().await;
+                        let account_table_len = blockchain.get_account_table().accounts().len();
+                        if let Ok(len) = TryInto::<u128>::try_into(account_table_len) {
+                            self.behaviour_mut().request_response.send_request(
+                                &peer_id,
+                                PeerToPeerMessage::AccountTableSize(len.into()),
+                            );
+                        }
+                    }
+                    PublishMessage::AskForAccountTable => {
+                        tracing::info!("{peer_id}: AskForAccountTable");
+                        let blockchain = self.blockchain.clone().lock_owned().await;
+                        let account_table = blockchain.get_account_table();
+                        self.behaviour_mut().request_response.send_request(
+                            &peer_id,
+                            PeerToPeerMessage::AccountTable(account_table.clone()),
+                        );
+                    }
+                    PublishMessage::AccountRow(account_row) => {
+                        tracing::info!("new account row from {peer_id}");
+                        let mut blockchain = self.blockchain.lock().await;
+                        let account_table = blockchain.get_account_table_mut();
+                        if !account_table.has(&account_row.public_key) {
+                            tracing::info!(
+                                "updating account_table with group {} and group member {}",
+                                account_row.group,
+                                account_row.id_in_group
+                            );
+                            let _ = account_table.add(account_row);
+                        }
+                    }
                 }
             }
-            //SwarmEvent::IncomingConnection { send_back_addr, .. } => {
-            //    println!("Incoming Connection from {send_back_addr}")
-            //}
-            //SwarmEvent::ConnectionClosed {
-            //    endpoint: ConnectedPoint::Dialer { address, .. },
-            //    ..
-            //} => println!("ConnectionClosed: {address}",),
-            //SwarmEvent::ConnectionEstablished {
-            //    endpoint: ConnectedPoint::Dialer { address, .. },
-            //    ..
-            //} => {
-            //    println!("ConnectionEstablished: {address}");
-            //}
-            //SwarmEvent::Behaviour(event) => println!("{event:?}"),
-            //x => {
-            //    println!("Unhandled event: {:?}", x);
-            //    print_type_of(&x, "Unhandled event type name");
-            //}
+            SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(
+                request_response::Event::Message { peer, message },
+            )) => match message {
+                request_response::Message::Request {
+                    request_id: _,
+                    request,
+                    channel: _,
+                } => match request {
+                    PeerToPeerMessage::AccountTableSize(peer_account_table_len) => {
+                        let blockchain = self.blockchain.clone().lock_owned().await;
+                        let account_table_len = blockchain.get_account_table().accounts().len();
+                        tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
+                        if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
+                            self.behaviour_mut()
+                                .request_response
+                                .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
+                        }
+                    }
+                    PeerToPeerMessage::AskForAccountTable => {
+                        tracing::info!("{} is asking for AccountTable", peer)
+                    }
+                    PeerToPeerMessage::AccountTable(_) => todo!(),
+                    PeerToPeerMessage::GetAccountTableSize => todo!(),
+                },
+                request_response::Message::Response {
+                    request_id: _,
+                    response: _,
+                } => (),
+            },
             _ => (),
         }
     }
