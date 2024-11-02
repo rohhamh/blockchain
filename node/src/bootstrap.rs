@@ -129,13 +129,11 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         tokio::pin!(tick);
         select! {
             _tick = &mut tick => {
-                match node.swarm.publish(&node.net, &serialize(&PublishMessage::GetAccountTableSize).unwrap()) {
-                    Err(err) => tracing::error!("GetAccountTableSize at tick error: {err}"),
-                    Ok(_) => {},
+                if let Err(err) = node.swarm.publish(&node.net, &serialize(&PublishMessage::GetAccountTableSize).unwrap()) {
+                    tracing::error!("GetAccountTableSize at tick error: {err}")
                 }
                 let mut blockchain = node.blockchain.lock().await;
                 let account_table = blockchain.get_account_table();
-                let accounts_len = account_table.accounts().len();
                 let public_key = node.keypair.verifying_key.as_bytes();
                 let public_key: U256 = public_key.into();
                 if !account_table.has(&public_key.into()) {

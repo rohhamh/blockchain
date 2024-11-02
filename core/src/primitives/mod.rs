@@ -30,6 +30,7 @@ pub enum PublishMessage {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum PeerToPeerMessage {
+    Ok,
     GetAccountTableSize,
     AccountTableSize(U512),
     AskForAccountTable,
