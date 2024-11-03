@@ -19,7 +19,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{api, cli, mine, network, NodeContext};
+use crate::{api, cli, event_loop, mine, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
@@ -120,42 +120,19 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     ));
 
     let mut api_rx = node.api_channels.1;
-    let mut interval = tokio::time::interval_at(
-        tokio::time::Instant::now() + tokio::time::Duration::from_secs(5),
-        tokio::time::Duration::from_secs(5),
+    let mut startup_loop = event_loop::InitialEventLoop::new(
+        &mut node.swarm,
+        node.net.clone(),
+        node.blockchain.clone(),
+        node.keypair.clone()
     );
+    startup_loop.run().await;
     loop {
-        let tick = interval.tick();
-        tokio::pin!(tick);
         select! {
-            _tick = &mut tick => {
-                if let Err(err) = node.swarm.publish(&node.net, &serialize(&PublishMessage::GetAccountTableSize).unwrap()) {
-                    tracing::error!("GetAccountTableSize at tick error: {err}")
-                }
-                let mut blockchain = node.blockchain.lock().await;
-                let account_table = blockchain.get_account_table();
-                let public_key = node.keypair.verifying_key.as_bytes();
-                let public_key: U256 = public_key.into();
-                if !account_table.has(&public_key.into()) {
-                    // TODO: assign id and group according to blockchain
-                    let account_row = AccountRow {
-                        group: 0,
-                        id_in_group: 0,
-                        public_key: public_key.into(),
-                        foreign_platform_keys: vec![]
-                    };
-                    blockchain.get_account_table_mut().add(account_row.clone())?;
-                    let msg = PublishMessage::AccountRow(account_row);
-                    node.swarm.publish(
-                        &node.net,
-                        &serialize(&msg).unwrap()
-                    )?;
-                }
-            },
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
             msg = api_rx.recv() => if let Some(message) = msg {
-                let result: Result<(), Box<dyn Error + Send + Sync>> = match message.msg {
-                    api::Message::MakeTransaction(api_trx) => {
+                let result: Result<(), Box<dyn Error + Send + Sync>> = match message.command {
+                    api::Command::MakeTransaction(api_trx) => {
                         if api_trx.recipient.len() != 32 {
                             return Err("invalid recipient address".into())
                         }
@@ -179,7 +156,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                             },
                         }
                     },
-                    api::Message::String(_) => todo!(),
+                    api::Command::String(_) => todo!(),
                 };
                 let _ = message.rsp.send(result);
             },

@@ -39,12 +39,12 @@ impl From<Transaction> for TxData {
 
 #[derive(Debug)]
 pub struct Data {
-    pub msg: Message,
+    pub command: Command,
     pub rsp: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
 }
 
 #[derive(Debug)]
-pub enum Message {
+pub enum Command {
     MakeTransaction(Transaction),
     String(String),
 }

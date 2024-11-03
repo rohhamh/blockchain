@@ -285,7 +285,8 @@ impl Swarm {
                                 .request_response
                                 .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
                         }
-                        _ = self.behaviour_mut()
+                        _ = self
+                            .behaviour_mut()
                             .request_response
                             .send_response(channel, PeerToPeerMessage::Ok);
                     }
@@ -293,7 +294,15 @@ impl Swarm {
                         tracing::info!("{} is asking for AccountTable", peer)
                     }
                     PeerToPeerMessage::AccountTable(_) => todo!(),
-                    PeerToPeerMessage::GetAccountTableSize => todo!(),
+                    PeerToPeerMessage::GetAccountTableSize => {
+                        let blockchain = self.blockchain.clone().lock_owned().await;
+                        _ = self.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerMessage::AccountTableSize(
+                                blockchain.get_account_table().accounts().len().into(),
+                            ),
+                        );
+                    }
                 },
                 request_response::Message::Response {
                     request_id: _,

@@ -1,4 +1,4 @@
-use primitive_types::U512;
+use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
 
 pub mod hash;
@@ -18,6 +18,8 @@ pub use account_table::*;
 
 pub mod ledger;
 pub use ledger::*;
+
+pub type PublicKey = U256;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum PublishMessage {

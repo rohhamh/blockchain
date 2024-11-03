@@ -1,7 +1,15 @@
-use std::{collections::HashMap, error::Error};
+use std::{
+    collections::{hash_map, HashMap},
+    error::Error,
+};
 
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
+
+use super::PublicKey;
+
+type AccountTableIndex = u128;
+type GroupIndex = u128;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AccountTable {
@@ -10,18 +18,18 @@ pub struct AccountTable {
 
     /// Index from public key to vector index
     #[serde(skip_serializing)]
-    index_by_pubkey: HashMap<U512, U512>,
+    index_by_pubkey: HashMap<PublicKey, AccountTableIndex>,
 
     /// Mapping from group to a list of its tenants
     #[serde(skip_serializing)]
-    index_by_group: HashMap<u128, Vec<U512>>,
+    index_by_group: HashMap<GroupIndex, Vec<AccountTableIndex>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AccountRow {
-    pub group: u128,
+    pub group: GroupIndex,
     pub id_in_group: u128,
-    pub public_key: U512,
+    pub public_key: PublicKey,
     pub foreign_platform_keys: Vec<U512>,
 }
 
@@ -30,14 +38,12 @@ impl AccountTable {
         let index_by_pubkey = rows
             .iter()
             .enumerate()
-            .map(|(i, r)| (r.public_key, i.into()))
+            .map(|(i, r)| (r.public_key, i as AccountTableIndex))
             .collect();
-        let mut index_by_group: HashMap<u128, Vec<U512>> = HashMap::new();
+        let mut index_by_group: HashMap<GroupIndex, Vec<AccountTableIndex>> = HashMap::new();
         rows.iter().enumerate().for_each(|(i, r)| {
-            let group = index_by_group
-                .entry(r.group)
-                .or_default();
-            group.push(i.into());
+            let group = index_by_group.entry(r.group).or_default();
+            group.push(i as AccountTableIndex);
         });
         Self {
             accounts: rows,
@@ -45,7 +51,7 @@ impl AccountTable {
             index_by_group,
         }
     }
-    pub fn has(&self, public_key: &U512) -> bool {
+    pub fn has(&self, public_key: &PublicKey) -> bool {
         self.index_by_pubkey.contains_key(public_key)
     }
 
@@ -54,9 +60,58 @@ impl AccountTable {
             return Err("account table already contains key")?;
         }
         let len = self.accounts.len();
-        self.index_by_pubkey.insert(account.public_key, len.into());
+        self.index_by_pubkey
+            .insert(account.public_key, len as AccountTableIndex);
+        let group = self.index_by_group.entry(account.group).or_default();
         self.accounts.push(account);
+        let group_id = self.accounts.len() - 1;
+        group.push(group_id as GroupIndex);
         Ok(())
+    }
+
+    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<u128>> {
+        if let Some(account_idx) = self.index_by_pubkey.get(identity) {
+            if let Some(groups) = self.index_by_group.get(account_idx) {
+                return Some(groups);
+            }
+        }
+        None
+    }
+
+    pub fn get_groups(&self) -> hash_map::Keys<u128, Vec<u128>> {
+        self.index_by_group.keys()
+    }
+
+    pub fn get_next_group_and_id(&mut self) -> (GroupIndex, u128) {
+        let next_group_index: u128;
+        if let Some(last_group) = self.index_by_group.keys().max() {
+            let last_group = *last_group;
+            // TODO: Add actual check for whether the group is full
+            let last_group_is_full = false;
+            next_group_index = if last_group_is_full {
+                last_group + 1
+            } else {
+                last_group
+            };
+        } else {
+            next_group_index = 0;
+        }
+        let group = self.index_by_group.entry(next_group_index).or_default();
+        let last_id_in_group = group.iter().max();
+        let next_id_in_next_group: u128 = if let Some(id) = last_id_in_group {
+            id + 1
+        } else {
+            0
+        };
+        (next_group_index, next_id_in_next_group)
+    }
+
+    pub fn get_account_row(&self, identity: &PublicKey) -> Option<&AccountRow> {
+        let idx = self.index_by_pubkey.get(identity);
+        if let Some(idx) = idx {
+            return Some(&self.accounts[*idx as usize]);
+        }
+        None
     }
 
     pub fn accounts(&self) -> &Vec<AccountRow> {

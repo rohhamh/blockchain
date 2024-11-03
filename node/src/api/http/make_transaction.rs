@@ -26,7 +26,7 @@ pub async fn make_transaction(
 
     let trx = types::Transaction::new(recipient, payload.amount, payload.fee, payload.data);
     let msg = types::Data {
-        msg: types::Message::MakeTransaction(trx),
+        command: types::Command::MakeTransaction(trx),
         rsp: send,
     };
     if let Err(err) = state.tx.send(msg).await {
