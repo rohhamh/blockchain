@@ -43,6 +43,7 @@ impl<'a> StartupEventLoop<'a> {
 
     pub async fn initiate_node(&mut self) -> Result<(), Box<dyn Error>> {
         self.try_wait_for_peers().await.unwrap();
+        // FIXME: If two nodes start at the same time, both would become witness of group 0
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
             tracing::info!("found peers, asking for account table");
             self.get_live_account_table().await?;
@@ -185,6 +186,7 @@ impl<'a> StartupEventLoop<'a> {
                         );
                     }
                     PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
+                        tracing::info!("witness {peer} sent their signature");
                         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
                         let mut blockchain = self.blockchain.clone().lock_owned().await;
                         let account_table = blockchain.get_account_table_mut();
@@ -198,6 +200,7 @@ impl<'a> StartupEventLoop<'a> {
                             witness_id: public_key,
                         };
                         _ = self.add_self_account_row(blockchain, account_row);
+                        tracing::info!("added self account row");
                     }
                 },
                 request_response::Message::Response {
@@ -297,7 +300,8 @@ impl<'a> StartupEventLoop<'a> {
                     libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key)
                         .unwrap();
                 let libp2p_public_key =
-                    libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes()).unwrap();
+                    libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
+                        .unwrap();
                 let witness_peer_id =
                     PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
                 tracing::info!(
