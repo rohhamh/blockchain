@@ -46,5 +46,4 @@ pub struct Data {
 #[derive(Debug)]
 pub enum Command {
     MakeTransaction(Transaction),
-    String(String),
 }

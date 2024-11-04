@@ -146,16 +146,13 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                         };
                         let _ = txpool_tx.send(tx).await;
                         match node.swarm.publish(&node.net, &to_publish) {
-                            Ok(_) => {
-                                Ok(())
-                            },
+                            Ok(_) => Ok(()),
                             Err(err) => {
                                 tracing::info!("Unhandled publish error {}", err);
                                 Ok(())
                             },
                         }
                     },
-                    api::Command::String(_) => todo!(),
                 };
                 let _ = message.rsp.send(result);
             },

@@ -1,19 +1,14 @@
 use std::{error::Error, sync::Arc};
 
-use crate::{api, network::p2p::BehaviourEvent, NodeContext};
+use crate::network::p2p::BehaviourEvent;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{AccountRow, Block, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
-use libp2p::{
-    futures::StreamExt,
-    mdns,
-    request_response::{self, Message},
-    swarm::SwarmEvent,
-};
+use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use primitive_types::{U256, U512};
-use tokio::{select, sync::{mpsc, Mutex}};
+use tokio::{select, sync::Mutex};
 
 use crate::network::p2p::Swarm;
 
