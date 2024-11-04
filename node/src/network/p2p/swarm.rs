@@ -1,7 +1,7 @@
 use libcore::{
     crypto::keypair::Keypair,
     encode,
-    primitives::{Blockchain, PeerToPeerMessage, PublishMessage, Transaction},
+    primitives::{Blockchain, PeerToPeerRequest, PeerToPeerResponse, PublishMessage, Transaction},
 };
 use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
@@ -28,7 +28,7 @@ use tokio::{
 pub struct Behaviour {
     pub gossipsub: gossipsub::Behaviour,
     pub mdns: mdns::tokio::Behaviour,
-    pub request_response: request_response::json::Behaviour<PeerToPeerMessage, PeerToPeerMessage>,
+    pub request_response: request_response::json::Behaviour<PeerToPeerRequest, PeerToPeerResponse>,
 }
 
 pub struct Swarm {
@@ -244,7 +244,7 @@ impl Swarm {
                         let account_table = blockchain.get_account_table();
                         self.behaviour_mut().request_response.send_request(
                             &peer_id,
-                            PeerToPeerMessage::AccountTable(account_table.clone()),
+                            PeerToPeerRequest::AccountTable(account_table.clone()),
                         );
                     }
                     PublishMessage::AccountRow(account_row) => {
@@ -270,46 +270,38 @@ impl Swarm {
                     request,
                     channel,
                 } => match request {
-                    PeerToPeerMessage::Ok => {
-                        _ = self
-                            .behaviour_mut()
-                            .request_response
-                            .send_response(channel, PeerToPeerMessage::Ok);
+                    PeerToPeerRequest::AskForAccountTable => {
+                        tracing::info!("{} is asking for AccountTable", peer)
                     }
-                    PeerToPeerMessage::AccountTableSize(peer_account_table_len) => {
+                    PeerToPeerRequest::GetAccountTableSize => {
+                        let blockchain = self.blockchain.clone().lock_owned().await;
+                        _ = self.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerResponse::AccountTableSize(
+                                blockchain.get_account_table().accounts().len().into(),
+                            ),
+                        );
+                    }
+                    PeerToPeerRequest::AskForSignature(_) => todo!(),
+                },
+                request_response::Message::Response {
+                    request_id: _,
+                    response,
+                } => match response {
+                    PeerToPeerResponse::Ok => (),
+                    PeerToPeerResponse::AccountTableSize(peer_account_table_len) => {
                         let blockchain = self.blockchain.clone().lock_owned().await;
                         let account_table_len = blockchain.get_account_table().accounts().len();
                         tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
                         if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
                             self.behaviour_mut()
                                 .request_response
-                                .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
+                                .send_request(&peer, PeerToPeerRequest::AskForAccountTable);
                         }
-                        _ = self
-                            .behaviour_mut()
-                            .request_response
-                            .send_response(channel, PeerToPeerMessage::Ok);
                     }
-                    PeerToPeerMessage::AskForAccountTable => {
-                        tracing::info!("{} is asking for AccountTable", peer)
-                    }
-                    PeerToPeerMessage::AccountTable(_) => todo!(),
-                    PeerToPeerMessage::GetAccountTableSize => {
-                        let blockchain = self.blockchain.clone().lock_owned().await;
-                        _ = self.behaviour_mut().request_response.send_response(
-                            channel,
-                            PeerToPeerMessage::AccountTableSize(
-                                blockchain.get_account_table().accounts().len().into(),
-                            ),
-                        );
-                    }
-                    PeerToPeerMessage::AskForSignature(_) => todo!(),
-                    PeerToPeerMessage::AccountTableWitnessSignature(_) => todo!(),
+                    PeerToPeerResponse::AccountTable(_) => todo!(),
+                    PeerToPeerResponse::AccountTableWitnessSignature(_) => todo!(),
                 },
-                request_response::Message::Response {
-                    request_id: _,
-                    response: _,
-                } => (),
             },
             _ => (),
         }

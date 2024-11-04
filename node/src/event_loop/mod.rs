@@ -4,7 +4,7 @@ use crate::network::p2p::BehaviourEvent;
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerRequest, PeerToPeerResponse, PublishMessage},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::{U256, U512};
@@ -77,7 +77,7 @@ impl<'a> StartupEventLoop<'a> {
 
     async fn handle_request_response_event(
         &mut self,
-        event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
+        event: request_response::Event<PeerToPeerRequest, PeerToPeerResponse>,
     ) {
         if let request_response::Event::Message { peer, message } = event {
             match message {
@@ -86,14 +86,7 @@ impl<'a> StartupEventLoop<'a> {
                     request,
                     channel,
                 } => match request {
-                    PeerToPeerMessage::Ok => {
-                        _ = self
-                            .swarm
-                            .behaviour_mut()
-                            .request_response
-                            .send_response(channel, PeerToPeerMessage::Ok);
-                    }
-                    PeerToPeerMessage::AccountTableSize(peer_account_table_len) => {
+                    PeerToPeerRequest::AccountTableSize(peer_account_table_len) => {
                         let blockchain = self.blockchain.clone().lock_owned().await;
                         let account_table_len = blockchain.get_account_table().accounts().len();
                         tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
@@ -109,7 +102,7 @@ impl<'a> StartupEventLoop<'a> {
                             .request_response
                             .send_response(channel, PeerToPeerMessage::Ok);
                     }
-                    PeerToPeerMessage::AskForAccountTable => {
+                    PeerToPeerRequest::AskForAccountTable => {
                         tracing::info!("{} is asking for AccountTable", peer);
                         let mut blockchain = self.blockchain.lock().await;
                         let account_table = blockchain.get_account_table_mut();
@@ -118,14 +111,14 @@ impl<'a> StartupEventLoop<'a> {
                             PeerToPeerMessage::AccountTable(account_table.clone()),
                         );
                     }
-                    PeerToPeerMessage::AccountTable(their_account_table) => {
+                    PeerToPeerRequest::AccountTable(their_account_table) => {
                         let mut blockchain = self.blockchain.lock().await;
                         let our_len = blockchain.get_account_table().accounts().len();
                         if our_len < their_account_table.accounts().len() {
                             blockchain.set_account_table(their_account_table);
                         }
                     }
-                    PeerToPeerMessage::GetAccountTableSize => {
+                    PeerToPeerRequest::GetAccountTableSize => {
                         let blockchain = self.blockchain.lock().await;
                         _ = self.swarm.behaviour_mut().request_response.send_response(
                             channel,
@@ -134,7 +127,7 @@ impl<'a> StartupEventLoop<'a> {
                             ),
                         );
                     }
-                    PeerToPeerMessage::AskForSignature(tbs) => {
+                    PeerToPeerRequest::AskForSignature(tbs) => {
                         // TODO: Probably should take verification info to return a signature
                         _ = self.swarm.behaviour_mut().request_response.send_response(
                             channel,
@@ -143,7 +136,7 @@ impl<'a> StartupEventLoop<'a> {
                             ),
                         );
                     }
-                    PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
+                    PeerToPeerRequest::AccountTableWitnessSignature(witness_signature) => {
                         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
                         let mut blockchain = self.blockchain.clone().lock_owned().await;
                         let account_table = blockchain.get_account_table_mut();
@@ -234,7 +227,7 @@ impl<'a> StartupEventLoop<'a> {
                         .unwrap();
                 self.swarm.behaviour_mut().request_response.send_request(
                     &PeerId::from_bytes(public_key.as_bytes()).unwrap(),
-                    PeerToPeerMessage::AskForSignature(tbs),
+                    PeerToPeerRequest::AskForSignature(tbs),
                 );
             }
         }

@@ -40,3 +40,18 @@ pub enum PeerToPeerMessage {
     AskForSignature(Vec<u8>),
     AccountTableWitnessSignature(Vec<u8>)
 }
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum PeerToPeerRequest {
+    GetAccountTableSize,
+    AskForAccountTable,
+    AskForSignature(Vec<u8>),
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum PeerToPeerResponse {
+    Ok,
+    AccountTableSize(U512),
+    AccountTable(AccountTable),
+    AccountTableWitnessSignature(Vec<u8>)
+}
