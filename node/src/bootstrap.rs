@@ -125,7 +125,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         node.blockchain.clone(),
         node.keypair.clone()
     );
-    startup_evloop.initiate_node().await;
+    startup_evloop.initiate_node().await?;
     loop {
         select! {
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,

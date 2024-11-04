@@ -8,7 +8,10 @@ use libcore::{
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::{U256, U512};
-use tokio::{select, sync::Mutex};
+use tokio::{
+    select,
+    sync::{Mutex, OwnedMutexGuard},
+};
 
 use crate::network::p2p::Swarm;
 
@@ -38,39 +41,70 @@ impl<'a> StartupEventLoop<'a> {
         Ok(())
     }
 
-    pub async fn initiate_node(&mut self) {
+    pub async fn initiate_node(&mut self) -> Result<(), Box<dyn Error>> {
         self.try_wait_for_peers().await.unwrap();
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
-            _ = self.get_live_account_table().await;
+            tracing::info!("found peers, asking for account table");
+            self.get_live_account_table().await?;
+        } else {
+            tracing::info!("no peers found, adding self to account table");
+            self.check_add_self_to_account_table().await?;
         }
+        Ok(())
     }
 
     async fn try_wait_for_peers(&mut self) -> Result<(), Box<dyn Error>> {
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(5));
         tokio::pin!(sleep);
+        tracing::info!("waiting for peers to be found");
+        let mut added_peers = false;
         loop {
             select! {
                 _ = &mut sleep => {
-                  return Ok(())
+                    if added_peers {
+                        tracing::info!("peers have been added, waiting for connection establishment");
+                        sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
+                        continue;
+                    }
+                    tracing::info!("peer search over");
+                    return Ok(())
                 }
                 event = self.swarm.select_next_some() => {
-                    if let SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) = event {
-                        match mdns_event {
-                            mdns::Event::Discovered(list) => {
-                                for (peer_id, _multiaddr) in list {
-                                    self.swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
-                                }
-                            },
-                            mdns::Event::Expired(list) => {
-                                for (peer_id, _multiaddr) in list {
-                                    self.swarm.behaviour_mut()
-                                        .gossipsub
-                                        .remove_explicit_peer(&peer_id);
-                                }
-                            }
-                        }
+                    if let SwarmEvent::ConnectionEstablished {..} = &event {
+                        added_peers = false;
+                        tracing::info!("connection established to added peer")
                     }
+                    self.handle_discovered_events(event, &mut added_peers)
                 },
+            }
+        }
+    }
+
+    fn handle_discovered_events(
+        &mut self,
+        event: SwarmEvent<BehaviourEvent>,
+        added_peers: &mut bool,
+    ) {
+        if let SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) = event {
+            match mdns_event {
+                mdns::Event::Discovered(list) => {
+                    tracing::info!("list of discovered peers {list:?}");
+                    for (peer_id, _multiaddr) in list {
+                        self.swarm
+                            .behaviour_mut()
+                            .gossipsub
+                            .add_explicit_peer(&peer_id);
+                        *added_peers = true;
+                    }
+                }
+                mdns::Event::Expired(list) => {
+                    for (peer_id, _multiaddr) in list {
+                        self.swarm
+                            .behaviour_mut()
+                            .gossipsub
+                            .remove_explicit_peer(&peer_id);
+                    }
+                }
             }
         }
     }
@@ -79,6 +113,7 @@ impl<'a> StartupEventLoop<'a> {
         &mut self,
         event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
     ) {
+        tracing::info!("handling request_response protocol's event {:?}", event);
         if let request_response::Event::Message { peer, message } = event {
             match message {
                 request_response::Message::Request {
@@ -98,31 +133,38 @@ impl<'a> StartupEventLoop<'a> {
                         let account_table_len = blockchain.get_account_table().accounts().len();
                         tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
                         if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
+                            _ = self
+                                .swarm
+                                .behaviour_mut()
+                                .request_response
+                                .send_response(channel, PeerToPeerMessage::Ok);
                             self.swarm
                                 .behaviour_mut()
                                 .request_response
                                 .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
                         }
-                        _ = self
-                            .swarm
-                            .behaviour_mut()
-                            .request_response
-                            .send_response(channel, PeerToPeerMessage::Ok);
                     }
                     PeerToPeerMessage::AskForAccountTable => {
-                        tracing::info!("{} is asking for AccountTable", peer);
+                        tracing::info!("{peer} is asking for AccountTable");
                         let mut blockchain = self.blockchain.lock().await;
                         let account_table = blockchain.get_account_table_mut();
                         _ = self.swarm.behaviour_mut().request_response.send_response(
                             channel,
                             PeerToPeerMessage::AccountTable(account_table.clone()),
                         );
+                        tracing::info!("sent our AccountTable to {peer}");
                     }
                     PeerToPeerMessage::AccountTable(their_account_table) => {
+                        tracing::info!("{peer} sent their AccountTable");
+                        tracing::info!("getting blockchain's lock");
                         let mut blockchain = self.blockchain.lock().await;
+                        tracing::info!("got blockchain's lock");
                         let our_len = blockchain.get_account_table().accounts().len();
                         if our_len < their_account_table.accounts().len() {
                             blockchain.set_account_table(their_account_table);
+                            tracing::info!("AccountTable updated according to peer {peer}");
+                        } else {
+                            tracing::info!("{peer} sent their account table but ours wasn't updated");
                         }
                     }
                     PeerToPeerMessage::GetAccountTableSize => {
@@ -156,7 +198,7 @@ impl<'a> StartupEventLoop<'a> {
                             witness_signature: witness_signature.as_slice().into(),
                             witness_id: public_key,
                         };
-                        _ = self.add_self_account_row(account_row).await;
+                        _ = self.add_self_account_row(blockchain, account_row);
                     }
                 },
                 request_response::Message::Response {
@@ -176,6 +218,7 @@ impl<'a> StartupEventLoop<'a> {
         };
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(10));
         tokio::pin!(sleep);
+        tracing::info!("asking peers for their account table");
         loop {
             select! {
                 _ = &mut sleep => {
@@ -211,6 +254,7 @@ impl<'a> StartupEventLoop<'a> {
             ]
             .concat();
             if group_id == 0 {
+                tracing::info!("we are witness of group {group}");
                 let witness_signature = self.keypair.signing_key.sign(&tbs);
                 let account_row = AccountRow {
                     group,
@@ -220,7 +264,7 @@ impl<'a> StartupEventLoop<'a> {
                     witness_signature: witness_signature.to_bytes().into(),
                     witness_id: public_key,
                 };
-                self.add_self_account_row(account_row).await?;
+                self.add_self_account_row(blockchain, account_row)?;
             } else {
                 let witness_account_row = account_table
                     .get_account_row_by_group_and_group_id(group, group_id)
@@ -232,25 +276,30 @@ impl<'a> StartupEventLoop<'a> {
                 let public_key =
                     libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key)
                         .unwrap();
-                self.swarm.behaviour_mut().request_response.send_request(
-                    &PeerId::from_bytes(public_key.as_bytes()).unwrap(),
-                    PeerToPeerMessage::AskForSignature(tbs),
+                let witness_peer_id = PeerId::from_bytes(public_key.as_bytes()).unwrap();
+                tracing::info!(
+                    "asking witness of group {group} with id {witness_peer_id} for their signature"
                 );
+                self.swarm
+                    .behaviour_mut()
+                    .request_response
+                    .send_request(&witness_peer_id, PeerToPeerMessage::AskForSignature(tbs));
             }
         }
         Ok(())
     }
 
-    async fn add_self_account_row(
+    fn add_self_account_row(
         &mut self,
+        mut blockchain: OwnedMutexGuard<Blockchain>,
         account_row: AccountRow,
     ) -> Result<(), Box<dyn Error>> {
-        let mut blockchain = self.blockchain.clone().lock_owned().await;
         blockchain
             .get_account_table_mut()
             .add(account_row.clone())?;
+        tracing::debug!("adding self account row {:?}", account_row);
         let msg = PublishMessage::AccountRow(account_row);
-        self.swarm.publish(&self.net, &serialize(&msg).unwrap())?;
+        _ = self.swarm.publish(&self.net, &serialize(&msg).unwrap());
         Ok(())
     }
 }

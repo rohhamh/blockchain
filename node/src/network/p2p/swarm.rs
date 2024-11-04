@@ -148,7 +148,7 @@ impl Swarm {
     }
 
     pub async fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
-        tracing::info!("Got event {:?}", event);
+        tracing::debug!("Got event {:?}", event);
         match event {
             SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
                 mdns::Event::Discovered(list) => {
