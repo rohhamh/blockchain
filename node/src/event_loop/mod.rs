@@ -1,8 +1,10 @@
 use std::{error::Error, sync::Arc};
 
-use crate::network::p2p::BehaviourEvent;
+use crate::{api, network::p2p::BehaviourEvent, NodeContext};
 use libcore::{
-    crypto::keypair::Keypair, encode::serialize, primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage}
+    crypto::keypair::Keypair,
+    encode::serialize,
+    primitives::{AccountRow, Block, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::{
     futures::StreamExt,
@@ -11,24 +13,24 @@ use libp2p::{
     swarm::SwarmEvent,
 };
 use primitive_types::{U256, U512};
-use tokio::{select, sync::Mutex};
+use tokio::{select, sync::{mpsc, Mutex}};
 
 use crate::network::p2p::Swarm;
 
-pub struct InitialEventLoop<'a> {
+pub struct StartupEventLoop<'a> {
     net: String,
     swarm: &'a mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
-    keypair: Keypair
+    keypair: Keypair,
 }
 
-impl<'a> InitialEventLoop<'a> {
+impl<'a> StartupEventLoop<'a> {
     pub fn new(
         swarm: &'a mut Swarm,
         net: String,
         blockchain: Arc<Mutex<Blockchain>>,
-        keypair: Keypair
-    ) -> InitialEventLoop<'a> {
+        keypair: Keypair,
+    ) -> StartupEventLoop<'a> {
         Self {
             swarm,
             net,
@@ -37,7 +39,11 @@ impl<'a> InitialEventLoop<'a> {
         }
     }
 
-    pub async fn run(&mut self) {
+    pub async fn run(self) -> Result<(), Box<dyn Error>> {
+        Ok(())
+    }
+
+    pub async fn initiate_node(&mut self) {
         self.try_wait_for_peers().await.unwrap();
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
             _ = self.get_live_account_table().await;

@@ -9,7 +9,6 @@ use std::{
 
 use hex::ToHex;
 use libp2p::futures::StreamExt;
-use primitive_types::U256;
 use tokio::{
     select,
     sync::{
@@ -23,7 +22,7 @@ use crate::{api, cli, event_loop, mine, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
-    primitives::{block::Block, AccountRow, Blockchain, PublishMessage, Transaction},
+    primitives::{block::Block, Blockchain, PublishMessage, Transaction},
 };
 
 impl NodeContext {
@@ -120,13 +119,13 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     ));
 
     let mut api_rx = node.api_channels.1;
-    let mut startup_loop = event_loop::InitialEventLoop::new(
+    let mut startup_evloop = event_loop::StartupEventLoop::new(
         &mut node.swarm,
         node.net.clone(),
         node.blockchain.clone(),
         node.keypair.clone()
     );
-    startup_loop.run().await;
+    startup_evloop.initiate_node().await;
     loop {
         select! {
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,
