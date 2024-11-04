@@ -5,11 +5,14 @@ use std::{
 
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
+use tracing;
 
 use super::PublicKey;
 
-type AccountTableIndex = u128;
-type GroupIndex = u128;
+// TODO: Convert to struct with inner u64 or u128
+type AccountTableIndex = u64;
+type GroupIndex = u64;
+type GroupIdIndex = u64;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AccountTable {
@@ -28,7 +31,7 @@ pub struct AccountTable {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AccountRow {
     pub group: GroupIndex,
-    pub id_in_group: u128,
+    pub id_in_group: GroupIdIndex,
     pub public_key: PublicKey,
     pub witness_id: PublicKey,
     pub witness_signature: U512,
@@ -72,7 +75,7 @@ impl AccountTable {
         Ok(())
     }
 
-    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<u128>> {
+    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<AccountTableIndex>> {
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
             if let Some(groups) = self.index_by_group.get(account_idx) {
                 return Some(groups);
@@ -81,12 +84,12 @@ impl AccountTable {
         None
     }
 
-    pub fn get_groups(&self) -> hash_map::Keys<u128, Vec<u128>> {
+    pub fn get_groups(&self) -> hash_map::Keys<GroupIndex, Vec<AccountTableIndex>> {
         self.index_by_group.keys()
     }
 
-    pub fn get_next_group_and_id(&mut self) -> (GroupIndex, u128) {
-        let next_group_index: u128;
+    pub fn get_next_group_and_id(&mut self) -> (GroupIndex, GroupIdIndex) {
+        let next_group_index: u64;
         if let Some(last_group) = self.index_by_group.keys().max() {
             let last_group = *last_group;
             // TODO: Add actual check for whether the group is full
@@ -101,7 +104,7 @@ impl AccountTable {
         }
         let group = self.index_by_group.entry(next_group_index).or_default();
         let last_id_in_group = group.iter().max();
-        let next_id_in_next_group: u128 = if let Some(id) = last_id_in_group {
+        let next_id_in_next_group: GroupIdIndex = if let Some(id) = last_id_in_group {
             id + 1
         } else {
             0
@@ -117,9 +120,9 @@ impl AccountTable {
         None
     }
 
-    pub fn get_account_row_by_group_and_group_id(&self, group: GroupIndex, group_id: u128) -> Option<&AccountRow> {
+    pub fn get_account_row_by_group_and_group_id(&self, group: GroupIndex, group_id: GroupIdIndex) -> Option<&AccountRow> {
         let group = self.index_by_group.get(&group)?;
-        let idx: usize = group[<usize>::try_from(group_id).unwrap()].try_into().unwrap();
+        let idx: usize = group[<usize>::try_from(group_id).unwrap()].try_into().expect("Failed to convert account_idx to usize");
         Some(&self.accounts[idx])
     }
 

@@ -29,7 +29,7 @@ impl NodeContext {
     fn new(
         net: String,
         txpool_tx: Sender<Transaction>,
-        mut keypair: Keypair,
+        keypair: Keypair,
     ) -> Result<Self, Box<dyn Error>> {
         let blockchain = Arc::new(Mutex::new(Blockchain::new()));
 
@@ -37,7 +37,12 @@ impl NodeContext {
             blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(&mut keypair, txpool_tx, blockchain.clone())?,
+            swarm: network::p2p::Swarm::new(
+                net.clone().as_str(),
+                keypair,
+                txpool_tx,
+                blockchain.clone(),
+            )?,
             net,
             txpool: Arc::new(Mutex::new(BinaryHeap::new())),
         })
@@ -123,9 +128,10 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         &mut node.swarm,
         node.net.clone(),
         node.blockchain.clone(),
-        node.keypair.clone()
+        node.keypair.clone(),
     );
     startup_evloop.initiate_node().await?;
+    tracing::info!("startup event loop finished, starting main loop");
     loop {
         select! {
             event = node.swarm.select_next_some() => node.swarm.handle_event(event).await,

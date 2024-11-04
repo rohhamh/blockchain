@@ -4,7 +4,7 @@ use crate::network::p2p::BehaviourEvent;
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountRow, AccountTable, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::{U256, U512};
@@ -133,15 +133,11 @@ impl<'a> StartupEventLoop<'a> {
                         let account_table_len = blockchain.get_account_table().accounts().len();
                         tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
                         if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
-                            _ = self
-                                .swarm
-                                .behaviour_mut()
-                                .request_response
-                                .send_response(channel, PeerToPeerMessage::Ok);
                             self.swarm
                                 .behaviour_mut()
                                 .request_response
                                 .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
+                            tracing::info!("asked for AccountTable from {peer}");
                         }
                     }
                     PeerToPeerMessage::AskForAccountTable => {
@@ -150,21 +146,24 @@ impl<'a> StartupEventLoop<'a> {
                         let account_table = blockchain.get_account_table_mut();
                         _ = self.swarm.behaviour_mut().request_response.send_response(
                             channel,
-                            PeerToPeerMessage::AccountTable(account_table.clone()),
+                            PeerToPeerMessage::AccountTable(account_table.accounts().clone()),
                         );
                         tracing::info!("sent our AccountTable to {peer}");
                     }
-                    PeerToPeerMessage::AccountTable(their_account_table) => {
+                    PeerToPeerMessage::AccountTable(their_account_table_rows) => {
                         tracing::info!("{peer} sent their AccountTable");
                         tracing::info!("getting blockchain's lock");
                         let mut blockchain = self.blockchain.lock().await;
                         tracing::info!("got blockchain's lock");
                         let our_len = blockchain.get_account_table().accounts().len();
-                        if our_len < their_account_table.accounts().len() {
-                            blockchain.set_account_table(their_account_table);
+                        if our_len < their_account_table_rows.len() {
+                            blockchain
+                                .set_account_table(AccountTable::new(their_account_table_rows));
                             tracing::info!("AccountTable updated according to peer {peer}");
                         } else {
-                            tracing::info!("{peer} sent their account table but ours wasn't updated");
+                            tracing::info!(
+                                "{peer} sent their account table but ours wasn't updated"
+                            );
                         }
                     }
                     PeerToPeerMessage::GetAccountTableSize => {
@@ -203,8 +202,26 @@ impl<'a> StartupEventLoop<'a> {
                 },
                 request_response::Message::Response {
                     request_id: _,
-                    response: _,
-                } => (),
+                    response,
+                } => match response {
+                    PeerToPeerMessage::AccountTable(their_account_table_rows) => {
+                        tracing::info!("{peer} sent their AccountTable");
+                        tracing::info!("getting blockchain's lock");
+                        let mut blockchain = self.blockchain.lock().await;
+                        tracing::info!("got blockchain's lock");
+                        let our_len = blockchain.get_account_table().accounts().len();
+                        if our_len < their_account_table_rows.len() {
+                            blockchain
+                                .set_account_table(AccountTable::new(their_account_table_rows));
+                            tracing::info!("AccountTable updated according to peer {peer}");
+                        } else {
+                            tracing::info!(
+                                "{peer} sent their account table but ours wasn't updated"
+                            );
+                        }
+                    }
+                    _ => tracing::info!("ignoring response {response:?}"),
+                },
             }
         }
     }
@@ -231,7 +248,10 @@ impl<'a> StartupEventLoop<'a> {
                             request_response::Event::Message { peer, message }
                         )
                     ) = event {
+                        sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
                         self.handle_request_response_event(request_response::Event::Message{ peer, message }).await;
+                    } else {
+                        tracing::info!("got irrelevant event {event:?}");
                     }
                 }
             }
@@ -267,7 +287,7 @@ impl<'a> StartupEventLoop<'a> {
                 self.add_self_account_row(blockchain, account_row)?;
             } else {
                 let witness_account_row = account_table
-                    .get_account_row_by_group_and_group_id(group, group_id)
+                    .get_account_row_by_group_and_group_id(group, 0)
                     .expect("witness not found");
                 let mut witness_public_key = [0; 32];
                 witness_account_row
@@ -276,7 +296,10 @@ impl<'a> StartupEventLoop<'a> {
                 let public_key =
                     libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key)
                         .unwrap();
-                let witness_peer_id = PeerId::from_bytes(public_key.as_bytes()).unwrap();
+                let libp2p_public_key =
+                    libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes()).unwrap();
+                let witness_peer_id =
+                    PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
                 tracing::info!(
                     "asking witness of group {group} with id {witness_peer_id} for their signature"
                 );
