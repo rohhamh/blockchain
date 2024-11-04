@@ -18,6 +18,6 @@ pub struct Trx {
     pub recipient: U256,
     pub amount: i128,
     pub sender_signature: U512,
-    pub observer_signature: U512,
+    pub witness_signature: U512,
     pub currency: String,
 }

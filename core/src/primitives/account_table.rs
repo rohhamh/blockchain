@@ -30,20 +30,23 @@ pub struct AccountRow {
     pub group: GroupIndex,
     pub id_in_group: u128,
     pub public_key: PublicKey,
+    pub witness_id: PublicKey,
+    pub witness_signature: U512,
     pub foreign_platform_keys: Vec<U512>,
 }
 
 impl AccountTable {
-    pub fn new(rows: Vec<AccountRow>) -> AccountTable {
+    pub fn new(mut rows: Vec<AccountRow>) -> AccountTable {
         let index_by_pubkey = rows
             .iter()
             .enumerate()
             .map(|(i, r)| (r.public_key, i as AccountTableIndex))
             .collect();
         let mut index_by_group: HashMap<GroupIndex, Vec<AccountTableIndex>> = HashMap::new();
-        rows.iter().enumerate().for_each(|(i, r)| {
+        rows.iter_mut().enumerate().for_each(|(i, r)| {
             let group = index_by_group.entry(r.group).or_default();
             group.push(i as AccountTableIndex);
+            r.id_in_group = (group.len() - 1).try_into().unwrap();
         });
         Self {
             accounts: rows,
@@ -112,6 +115,12 @@ impl AccountTable {
             return Some(&self.accounts[*idx as usize]);
         }
         None
+    }
+
+    pub fn get_account_row_by_group_and_group_id(&self, group: GroupIndex, group_id: u128) -> Option<&AccountRow> {
+        let group = self.index_by_group.get(&group)?;
+        let idx: usize = group[<usize>::try_from(group_id).unwrap()].try_into().unwrap();
+        Some(&self.accounts[idx])
     }
 
     pub fn accounts(&self) -> &Vec<AccountRow> {

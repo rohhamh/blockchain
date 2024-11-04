@@ -37,4 +37,6 @@ pub enum PeerToPeerMessage {
     AccountTableSize(U512),
     AskForAccountTable,
     AccountTable(AccountTable),
+    AskForSignature(Vec<u8>),
+    AccountTableWitnessSignature(Vec<u8>)
 }

@@ -2,11 +2,11 @@ use std::{error::Error, sync::Arc};
 
 use crate::network::p2p::BehaviourEvent;
 use libcore::{
-    crypto::keypair::Keypair,
+    crypto::keypair::{Keypair, Signature},
     encode::serialize,
     primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
-use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
+use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::{U256, U512};
 use tokio::{select, sync::Mutex};
 
@@ -134,6 +134,30 @@ impl<'a> StartupEventLoop<'a> {
                             ),
                         );
                     }
+                    PeerToPeerMessage::AskForSignature(tbs) => {
+                        // TODO: Probably should take verification info to return a signature
+                        _ = self.swarm.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerMessage::AccountTableWitnessSignature(
+                                self.keypair.signing_key.sign(tbs.as_slice()).to_vec(),
+                            ),
+                        );
+                    }
+                    PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
+                        let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
+                        let mut blockchain = self.blockchain.clone().lock_owned().await;
+                        let account_table = blockchain.get_account_table_mut();
+                        let (group, group_id) = account_table.get_next_group_and_id();
+                        let account_row = AccountRow {
+                            group,
+                            id_in_group: group_id,
+                            public_key,
+                            foreign_platform_keys: vec![],
+                            witness_signature: witness_signature.as_slice().into(),
+                            witness_id: public_key,
+                        };
+                        _ = self.add_self_account_row(account_row).await;
+                    }
                 },
                 request_response::Message::Response {
                     request_id: _,
@@ -155,26 +179,7 @@ impl<'a> StartupEventLoop<'a> {
         loop {
             select! {
                 _ = &mut sleep => {
-                    // TODO: add own key to account table
-                    let mut blockchain = self.blockchain.lock().await;
-                    let account_table = blockchain.get_account_table_mut();
-                    let public_key = self.keypair.verifying_key.as_bytes();
-                    let public_key: U256 = public_key.into();
-                    if !account_table.has(&public_key) {
-                        // TODO: assign id and group according to blockchain
-                        let account_row = AccountRow {
-                            group: 0,
-                            id_in_group: 0,
-                            public_key,
-                            foreign_platform_keys: vec![]
-                        };
-                        blockchain.get_account_table_mut().add(account_row.clone())?;
-                        let msg = PublishMessage::AccountRow(account_row);
-                        self.swarm.publish(
-                            &self.net,
-                            &serialize(&msg).unwrap()
-                        )?;
-                    }
+                    self.check_add_self_to_account_table().await?;
                     return Ok(())
                 }
                 event = self.swarm.select_next_some() => {
@@ -188,5 +193,64 @@ impl<'a> StartupEventLoop<'a> {
                 }
             }
         }
+    }
+
+    async fn check_add_self_to_account_table(&mut self) -> Result<(), Box<dyn Error>> {
+        // TODO: add own key to account table
+        let mut blockchain = self.blockchain.clone().lock_owned().await;
+        let account_table = blockchain.get_account_table_mut();
+        let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
+        if !account_table.has(&public_key) {
+            let (group, group_id) = account_table.get_next_group_and_id();
+            let mut public_key_u8 = [0; 32];
+            public_key.to_big_endian(&mut public_key_u8);
+            let tbs = [
+                &group.to_be_bytes()[..],
+                &group_id.to_be_bytes()[..],
+                &public_key_u8[..],
+            ]
+            .concat();
+            if group_id == 0 {
+                let witness_signature = self.keypair.signing_key.sign(&tbs);
+                let account_row = AccountRow {
+                    group,
+                    id_in_group: group_id,
+                    public_key,
+                    foreign_platform_keys: vec![],
+                    witness_signature: witness_signature.to_bytes().into(),
+                    witness_id: public_key,
+                };
+                self.add_self_account_row(account_row).await?;
+            } else {
+                let witness_account_row = account_table
+                    .get_account_row_by_group_and_group_id(group, group_id)
+                    .expect("witness not found");
+                let mut witness_public_key = [0; 32];
+                witness_account_row
+                    .public_key
+                    .to_big_endian(&mut witness_public_key);
+                let public_key =
+                    libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key)
+                        .unwrap();
+                self.swarm.behaviour_mut().request_response.send_request(
+                    &PeerId::from_bytes(public_key.as_bytes()).unwrap(),
+                    PeerToPeerMessage::AskForSignature(tbs),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    async fn add_self_account_row(
+        &mut self,
+        account_row: AccountRow,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut blockchain = self.blockchain.clone().lock_owned().await;
+        blockchain
+            .get_account_table_mut()
+            .add(account_row.clone())?;
+        let msg = PublishMessage::AccountRow(account_row);
+        self.swarm.publish(&self.net, &serialize(&msg).unwrap())?;
+        Ok(())
     }
 }

@@ -58,7 +58,7 @@ impl DerefMut for Swarm {
     }
 }
 
-trait IntoLibp2pKeypair {
+pub trait IntoLibp2pKeypair {
     #[allow(clippy::wrong_self_convention)]
     fn into_libp2p_keypair(&mut self) -> libp2p::identity::Keypair;
 }
@@ -303,6 +303,8 @@ impl Swarm {
                             ),
                         );
                     }
+                    PeerToPeerMessage::AskForSignature(_) => todo!(),
+                    PeerToPeerMessage::AccountTableWitnessSignature(_) => todo!(),
                 },
                 request_response::Message::Response {
                     request_id: _,

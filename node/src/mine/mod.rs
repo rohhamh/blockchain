@@ -47,8 +47,7 @@ pub async fn mine(
                 &i.to_be_bytes()[..],
                 &parent_hash[..],
                 &merkle_root_hash[..],
-            ]
-            .concat();
+            ].concat();
             let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
             if U256::from(hash) > blockchain.get_difficulty() {
                 continue;
