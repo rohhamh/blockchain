@@ -29,15 +29,15 @@ pub enum Version {
 
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 pub struct TxData {
-    version: Version,
-    nonce: u128,
-    amount: i128,
-    recipient: U256,
+    pub version: Version,
+    pub nonce: u128,
+    pub amount: i128,
+    pub recipient: U256,
     #[serde(
         serialize_with = "serialize_vec_option",
         deserialize_with = "deserialize_vec_option"
     )]
-    data: Option<Vec<u8>>,
+    pub data: Option<Vec<u8>>,
 }
 
 impl TxData {
@@ -62,7 +62,7 @@ impl TxData {
 pub struct Transaction {
     pub inner: TxData,
     pub hash: Option<Hash>,
-    signature: Option<U512>,
+    pub signature: Option<U512>,
     pub sender: Option<U256>,
 }
 

@@ -22,7 +22,7 @@ use crate::{api, cli, event_loop, mine, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
-    primitives::{block::Block, Blockchain, PublishMessage, Transaction},
+    primitives::{block::Block, Blockchain, PublishMessage, Transaction, Trx},
 };
 
 impl NodeContext {
@@ -150,7 +150,20 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                             Ok(val) => val,
                             Err(err) => { return Err(err) },
                         };
-                        let _ = txpool_tx.send(tx).await;
+                        let _ = txpool_tx.send(tx.clone()).await;
+                        let mut blockchain = node.blockchain.clone().lock_owned().await;
+                        let ledger = blockchain.get_ledger_mut();
+                        let trxs = ledger.get_transactions(node.keypair.verifying_key.to_bytes().into());
+                        let trx = Trx {
+                            sender: tx.sender.unwrap(),
+                            recipient: tx.inner.recipient,
+                            amount: tx.inner.amount,
+                            sender_signature: tx.signature.unwrap(),
+                            // FIXME: get actual witness signature
+                            witness_signature: tx.signature.unwrap(),
+                            currency: "default".to_string()
+                        };
+                        trxs.push(trx);
                         match node.swarm.publish(&node.net, &to_publish) {
                             Ok(_) => Ok(()),
                             Err(err) => {
