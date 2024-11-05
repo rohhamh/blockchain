@@ -1,3 +1,4 @@
+mod get_account_table;
 mod get_blockchain;
 mod make_transaction;
 
@@ -28,8 +29,9 @@ pub async fn start(
 ) {
     let app = Router::new()
         .route("/", get(root))
-        .route("/make-transaction", post(make_transaction))
-        .route("/get-blockchain", get(get_blockchain::get_blockchain))
+        .route("/transaction", post(make_transaction))
+        .route("/blockchain", get(get_blockchain::get_blockchain))
+        .route("/account-table", get(get_account_table::get_account_table))
         .layer(
             trace::TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(tracing::Level::INFO))

@@ -309,9 +309,7 @@ impl Swarm {
                     }
                     PeerToPeerMessage::AccountTable(their_account_table_rows) => {
                         tracing::info!("{peer} sent their AccountTable");
-                        tracing::info!("getting blockchain's lock");
                         let mut blockchain = self.blockchain.lock().await;
-                        tracing::info!("got blockchain's lock");
                         let our_len = blockchain.get_account_table().accounts().len();
                         if our_len < their_account_table_rows.len() {
                             blockchain
@@ -361,19 +359,26 @@ impl Swarm {
                     response,
                 } => match response {
                     PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
+                                             tracing::info!("witness {peer} sent their signature");
                         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
                         let mut blockchain = self.blockchain.clone().lock_owned().await;
                         let account_table = blockchain.get_account_table_mut();
                         let (group, group_id) = account_table.get_next_group_and_id();
+                        // NOTE: What if group changes by the time signature arrives?
+                        // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
+                        let witness_row = account_table
+                            .get_account_row_by_group_and_group_id(group, 0)
+                            .unwrap();
                         let account_row = AccountRow {
                             group,
                             id_in_group: group_id,
                             public_key,
                             foreign_platform_keys: vec![],
                             witness_signature: witness_signature.as_slice().into(),
-                            witness_id: public_key,
+                            witness_id: witness_row.public_key,
                         };
                         _ = self.add_self_account_row(blockchain, account_row);
+                        tracing::info!("added self account row");
                     }
                     _ => tracing::info!("ignoring response {response:?}"),
                 },

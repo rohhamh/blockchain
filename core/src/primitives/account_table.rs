@@ -5,7 +5,6 @@ use std::{
 
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
-use tracing;
 
 use super::PublicKey;
 
