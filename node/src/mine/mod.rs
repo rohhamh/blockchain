@@ -38,9 +38,7 @@ pub async fn mine(
             }
         }
 
-        // FIX: release blockchain lock in each loop
-        let mut blockchain = blockchain.lock().await;
-        let parent_hash: [u8; 32] = blockchain.get_latest_block().header.hash.clone().into();
+        let parent_hash: [u8; 32] = blockchain.lock().await.get_latest_block().header.hash.clone().into();
         for i in 0..u128::MAX {
             let merkle_root_hash: [u8; 32] = buffer.get_merkle_root().into();
             let to_be_mined = [
@@ -49,6 +47,7 @@ pub async fn mine(
                 &merkle_root_hash[..],
             ].concat();
             let hash: [u8; 32] = Sha3_256::new().chain_update(to_be_mined).finalize().into();
+            let mut blockchain = blockchain.lock().await;
             if U256::from(hash) > blockchain.get_difficulty() {
                 continue;
             }
