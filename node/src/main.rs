@@ -7,7 +7,7 @@ pub mod common;
 
 use bootstrap::bootstrap;
 use clap::Parser;
-use std::{collections::BinaryHeap, error::Error, sync::Arc};
+use std::{error::Error, sync::Arc};
 use tokio::sync::{
     mpsc::{Receiver, Sender},
     Mutex,
@@ -23,7 +23,6 @@ struct NodeContext {
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
     swarm: network::p2p::Swarm,
     net: String,
-    txpool: Arc<Mutex<BinaryHeap<libcore::primitives::transaction::Transaction>>>,
 }
 
 #[tokio::main]

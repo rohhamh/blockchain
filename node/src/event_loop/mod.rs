@@ -1,14 +1,21 @@
 use std::{error::Error, sync::Arc};
 
-use crate::{common::add_self_account_row, network::p2p::BehaviourEvent};
+use crate::{api, common::add_self_account_row, network::p2p::BehaviourEvent};
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{self, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::U256;
-use tokio::{select, sync::Mutex};
+use tokio::{
+    select,
+    sync::{
+        mpsc::{Receiver, Sender},
+        Mutex,
+    },
+    task::JoinHandle,
+};
 
 use crate::network::p2p::Swarm;
 
@@ -36,7 +43,64 @@ impl<'a> StartupEventLoop<'a> {
         }
     }
 
-    pub async fn run(self) -> Result<(), Box<dyn Error>> {
+    pub async fn run(
+        mut self,
+        mut api_rx: Receiver<api::types::Data>,
+        txpool_tx: Sender<primitives::Transaction>,
+        mut http_server: JoinHandle<()>,
+    ) -> Result<(), Box<dyn Error>> {
+        loop {
+            select! {
+                event = self.swarm.select_next_some() => self.swarm.handle_event(event).await,
+                msg = api_rx.recv() => if let Some(message) = msg {
+                    let result: Result<(), Box<dyn Error + Send + Sync>> = match message.command {
+                        api::Command::MakeTransaction(api_trx) => {
+                            if api_trx.recipient.len() != 32 {
+                                return Err("invalid recipient address".into())
+                            }
+                            let mut tx = primitives::Transaction::new(api_trx.into(), None, None, None);
+                            if let Err(error) = tx.sign_and_update_and_set_sender(&mut self.keypair) {
+                                return Err(Box::from(error.to_string()))
+                            }
+                            if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
+                            let to_publish = match serialize(&PublishMessage::Transaction(tx.clone())) {
+                                Ok(val) => val,
+                                Err(err) => { return Err(err) },
+                            };
+                            let _ = txpool_tx.send(tx.clone()).await;
+                            let mut blockchain = self.blockchain.clone().lock_owned().await;
+                            let ledger = blockchain.get_ledger_mut();
+                            let trxs = ledger.get_transactions(self.keypair.verifying_key.to_bytes().into());
+                            let trx = primitives::Trx {
+                                sender: tx.sender.unwrap(),
+                                recipient: tx.inner.recipient,
+                                amount: tx.inner.amount,
+                                sender_signature: tx.signature.unwrap(),
+                                // FIXME: get actual witness signature
+                                witness_signature: tx.signature.unwrap(),
+                                currency: "default".to_string()
+                            };
+                            trxs.push(trx);
+                            match self.swarm.publish(&self.net, &to_publish) {
+                                Ok(_) => Ok(()),
+                                Err(err) => {
+                                    tracing::info!("Unhandled publish error {}", err);
+                                    Ok(())
+                                },
+                            }
+                        },
+                    };
+                    let _ = message.rsp.send(result);
+                },
+                server_result = &mut http_server => {
+                    match server_result {
+                        Ok(_) => tracing::info!("Graceful exit of HTTP server"),
+                        Err(e) => panic!("HTTP server panic {e:?}"),
+                    }
+                    break;
+                },
+            }
+        }
         Ok(())
     }
 
