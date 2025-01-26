@@ -119,9 +119,15 @@ impl AccountTable {
         None
     }
 
-    pub fn get_account_row_by_group_and_group_id(&self, group: GroupIndex, group_id: GroupIdIndex) -> Option<&AccountRow> {
+    pub fn get_account_row_by_group_and_group_id(
+        &self,
+        group: GroupIndex,
+        group_id: GroupIdIndex,
+    ) -> Option<&AccountRow> {
         let group = self.index_by_group.get(&group)?;
-        let idx: usize = group[<usize>::try_from(group_id).unwrap()].try_into().expect("Failed to convert account_idx to usize");
+        let idx: usize = group[<usize>::try_from(group_id).unwrap()]
+            .try_into()
+            .expect("Failed to convert account_idx to usize");
         Some(&self.accounts[idx])
     }
 

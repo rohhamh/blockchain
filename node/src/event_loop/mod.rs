@@ -267,52 +267,54 @@ impl<'a> StartupEventLoop<'a> {
         let mut blockchain = self.blockchain.clone().lock_owned().await;
         let account_table = blockchain.get_account_table_mut();
         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
-        if !account_table.has(&public_key) {
-            let (group, group_id) = account_table.get_next_group_and_id();
-            let mut public_key_u8 = [0; 32];
-            public_key.to_big_endian(&mut public_key_u8);
-            let tbs = [
-                &group.to_be_bytes()[..],
-                &group_id.to_be_bytes()[..],
-                &public_key_u8[..],
-            ]
-            .concat();
-            if group_id == 0 {
-                tracing::info!("we are witness of group {group}");
-                let witness_signature = self.keypair.signing_key.sign(&tbs);
-                let account_row = AccountRow {
-                    group,
-                    id_in_group: group_id,
-                    public_key,
-                    foreign_platform_keys: vec![],
-                    witness_signature: witness_signature.to_bytes().into(),
-                    witness_id: public_key,
-                };
-                self.add_self_account_row(blockchain, account_row)?;
-            } else {
-                let witness_account_row = account_table
-                    .get_account_row_by_group_and_group_id(group, 0)
-                    .expect("witness not found");
-                let mut witness_public_key = [0; 32];
-                witness_account_row
-                    .public_key
-                    .to_big_endian(&mut witness_public_key);
-                let public_key =
-                    libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key)
-                        .unwrap();
-                let libp2p_public_key =
-                    libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
-                        .unwrap();
-                let witness_peer_id =
-                    PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
-                tracing::info!(
-                    "asking witness of group {group} with id {witness_peer_id} for their signature"
-                );
-                self.swarm
-                    .behaviour_mut()
-                    .request_response
-                    .send_request(&witness_peer_id, PeerToPeerMessage::AskForSignature(tbs));
-            }
+
+        if account_table.has(&public_key) {
+            return Ok(());
+        }
+
+        let (group, group_id) = account_table.get_next_group_and_id();
+        let mut public_key_u8 = [0; 32];
+        public_key.to_big_endian(&mut public_key_u8);
+        let tbs = [
+            &group.to_be_bytes()[..],
+            &group_id.to_be_bytes()[..],
+            &public_key_u8[..],
+        ]
+        .concat();
+        if group_id == 0 {
+            tracing::info!("we are witness of group {group}");
+            let witness_signature = self.keypair.signing_key.sign(&tbs);
+            let account_row = AccountRow {
+                group,
+                id_in_group: group_id,
+                public_key,
+                foreign_platform_keys: vec![],
+                witness_signature: witness_signature.to_bytes().into(),
+                witness_id: public_key,
+            };
+            self.add_self_account_row(blockchain, account_row)?;
+        } else {
+            let witness_account_row = account_table
+                .get_account_row_by_group_and_group_id(group, 0)
+                .expect("witness not found in group {group}");
+            let mut witness_public_key = [0; 32];
+            witness_account_row
+                .public_key
+                .to_big_endian(&mut witness_public_key);
+            let public_key =
+                libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
+            let libp2p_public_key =
+                libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
+                    .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
+            let witness_peer_id =
+                PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
+            tracing::info!(
+                "asking witness of group {group} with id {witness_peer_id} for their signature"
+            );
+            self.swarm
+                .behaviour_mut()
+                .request_response
+                .send_request(&witness_peer_id, PeerToPeerMessage::AskForSignature(tbs));
         }
         Ok(())
     }
