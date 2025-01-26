@@ -12,7 +12,7 @@ use tokio::{select, sync::Mutex};
 
 use crate::network::p2p::Swarm;
 
-mod handlers;
+pub mod handlers;
 
 pub struct StartupEventLoop<'a> {
     net: String,

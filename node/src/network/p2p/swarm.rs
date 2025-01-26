@@ -1,9 +1,7 @@
 use libcore::{
-    crypto::keypair::{Keypair, Signature},
-    encode::{self, serialize},
-    primitives::{
-        AccountRow, AccountTable, Blockchain, PeerToPeerMessage, PublishMessage, Transaction,
-    },
+    crypto::keypair::Keypair,
+    encode,
+    primitives::{Blockchain, PeerToPeerMessage, PublishMessage, Transaction},
 };
 use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
@@ -12,7 +10,6 @@ use libp2p::{
     swarm::{NetworkBehaviour, SwarmEvent},
     StreamProtocol,
 };
-use primitive_types::{U256, U512};
 use std::{
     error::Error,
     hash::{DefaultHasher, Hash, Hasher},
@@ -23,8 +20,10 @@ use std::{
 };
 use tokio::{
     io,
-    sync::{mpsc::Sender, Mutex, OwnedMutexGuard},
+    sync::{mpsc::Sender, Mutex},
 };
+
+use crate::event_loop::handlers::request_response::handle_request_response_event;
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -269,137 +268,18 @@ impl Swarm {
                     }
                 }
             }
-            SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(
-                request_response::Event::Message { peer, message },
-            )) => match message {
-                request_response::Message::Request {
-                    request_id: _,
-                    request,
-                    channel,
-                } => match request {
-                    PeerToPeerMessage::Ok => {
-                        _ = self
-                            .behaviour_mut()
-                            .request_response
-                            .send_response(channel, PeerToPeerMessage::Ok);
-                    }
-                    PeerToPeerMessage::AccountTableSize(peer_account_table_len) => {
-                        let blockchain = self.blockchain.clone().lock_owned().await;
-                        let account_table_len = blockchain.get_account_table().accounts().len();
-                        tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
-                        if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
-                            _ = self
-                                .behaviour_mut()
-                                .request_response
-                                .send_response(channel, PeerToPeerMessage::Ok);
-                            self.behaviour_mut()
-                                .request_response
-                                .send_request(&peer, PeerToPeerMessage::AskForAccountTable);
-                        }
-                    }
-                    PeerToPeerMessage::AskForAccountTable => {
-                        tracing::info!("{peer} is asking for AccountTable");
-                        let mut blockchain = self.blockchain.clone().lock_owned().await;
-                        let account_table = blockchain.get_account_table_mut();
-                        _ = self.behaviour_mut().request_response.send_response(
-                            channel,
-                            PeerToPeerMessage::AccountTable(account_table.accounts().clone()),
-                        );
-                        tracing::info!("sent our AccountTable to {peer}");
-                    }
-                    PeerToPeerMessage::AccountTable(their_account_table_rows) => {
-                        tracing::info!("{peer} sent their AccountTable");
-                        let mut blockchain = self.blockchain.lock().await;
-                        let our_len = blockchain.get_account_table().accounts().len();
-                        if our_len < their_account_table_rows.len() {
-                            blockchain
-                                .set_account_table(AccountTable::new(their_account_table_rows));
-                            tracing::info!("AccountTable updated according to peer {peer}");
-                        } else {
-                            tracing::info!(
-                                "{peer} sent their account table but ours wasn't updated"
-                            );
-                        }
-                    }
-                    PeerToPeerMessage::GetAccountTableSize => {
-                        let blockchain = self.blockchain.clone().lock_owned().await;
-                        _ = self.behaviour_mut().request_response.send_response(
-                            channel,
-                            PeerToPeerMessage::AccountTableSize(
-                                blockchain.get_account_table().accounts().len().into(),
-                            ),
-                        );
-                    }
-                    PeerToPeerMessage::AskForSignature(tbs) => {
-                        // TODO: Probably should take verification info to return a signature
-                        let signature = self.keypair.signing_key.sign(tbs.as_slice()).to_vec();
-                        _ = self.behaviour_mut().request_response.send_response(
-                            channel,
-                            PeerToPeerMessage::AccountTableWitnessSignature(signature),
-                        );
-                    }
-                    PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
-                        let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
-                        let mut blockchain = self.blockchain.clone().lock_owned().await;
-                        let account_table = blockchain.get_account_table_mut();
-                        let (group, group_id) = account_table.get_next_group_and_id();
-                        let account_row = AccountRow {
-                            group,
-                            id_in_group: group_id,
-                            public_key,
-                            foreign_platform_keys: vec![],
-                            witness_signature: witness_signature.as_slice().into(),
-                            witness_id: public_key,
-                        };
-                        _ = self.add_self_account_row(blockchain, account_row);
-                    }
-                },
-                request_response::Message::Response {
-                    request_id: _,
-                    response,
-                } => match response {
-                    PeerToPeerMessage::AccountTableWitnessSignature(witness_signature) => {
-                                             tracing::info!("witness {peer} sent their signature");
-                        let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
-                        let mut blockchain = self.blockchain.clone().lock_owned().await;
-                        let account_table = blockchain.get_account_table_mut();
-                        let (group, group_id) = account_table.get_next_group_and_id();
-                        // NOTE: What if group changes by the time signature arrives?
-                        // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
-                        let witness_row = account_table
-                            .get_account_row_by_group_and_group_id(group, 0)
-                            .unwrap();
-                        let account_row = AccountRow {
-                            group,
-                            id_in_group: group_id,
-                            public_key,
-                            foreign_platform_keys: vec![],
-                            witness_signature: witness_signature.as_slice().into(),
-                            witness_id: witness_row.public_key,
-                        };
-                        _ = self.add_self_account_row(blockchain, account_row);
-                        tracing::info!("added self account row");
-                    }
-                    _ => tracing::info!("ignoring response {response:?}"),
-                },
-            },
+            SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
+                handle_request_response_event(
+                    self,
+                    &self.topic.clone(),
+                    self.blockchain.clone(),
+                    &mut self.keypair.clone(),
+                    request_response_event,
+                )
+                .await;
+            }
             _ => (),
         }
-    }
-
-    fn add_self_account_row(
-        &mut self,
-        mut blockchain: OwnedMutexGuard<Blockchain>,
-        account_row: AccountRow,
-    ) -> Result<(), Box<dyn Error>> {
-        blockchain
-            .get_account_table_mut()
-            .add(account_row.clone())?;
-        tracing::debug!("adding self account row {:?}", account_row);
-        let topic = self.topic.clone();
-        let msg = PublishMessage::AccountRow(account_row);
-        _ = self.publish(&topic, &serialize(&msg).unwrap());
-        Ok(())
     }
 }
 
