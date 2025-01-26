@@ -18,7 +18,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{api, cli, event_loop, mine, network, NodeContext};
+use crate::{api, cli, event_loop, network, NodeContext};
 use libcore::{
     crypto::keypair::{self, Keypair},
     encode::serialize,
@@ -115,14 +115,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
 
-    let (miner_tx, mut miner_rx) = mpsc::channel::<Block>(32);
-    let mut miner_handle = tokio::spawn(mine::mine(
-        node.blockchain.clone(),
-        txpool_rx,
-        miner_tx,
-        node.txpool.clone(),
-    ));
-
     let mut api_rx = node.api_channels.1;
     let mut startup_evloop = event_loop::StartupEventLoop::new(
         &mut node.swarm,
@@ -175,13 +167,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 };
                 let _ = message.rsp.send(result);
             },
-            msg = miner_rx.recv() => if let Some(message) = msg {
-                let to_publish = match serialize(&PublishMessage::Block(message)) {
-                    Ok(val) => val,
-                    Err(err) => { return Err(err) },
-                };
-                let _ = node.swarm.publish(&node.net, &to_publish);
-            },
             server_result = &mut http_server => {
                 match server_result {
                     Ok(_) => tracing::info!("Graceful exit of HTTP server"),
@@ -189,13 +174,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
                 }
                 break;
             },
-            miner_result = &mut miner_handle => {
-                match miner_result {
-                    Ok(_) => tracing::info!("Miner clean exit"),
-                    Err(e) => panic!("Miner error {e}"),
-                }
-                break;
-            }
         }
     }
     Err("App exited".into())
