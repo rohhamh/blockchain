@@ -21,20 +21,20 @@ use crate::network::p2p::Swarm;
 
 pub mod handlers;
 
-pub struct StartupEventLoop<'a> {
+pub struct EventLoop<'a> {
     net: String,
     swarm: &'a mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: Keypair,
 }
 
-impl<'a> StartupEventLoop<'a> {
+impl<'a> EventLoop<'a> {
     pub fn new(
         swarm: &'a mut Swarm,
         net: String,
         blockchain: Arc<Mutex<Blockchain>>,
         keypair: Keypair,
-    ) -> StartupEventLoop<'a> {
+    ) -> EventLoop<'a> {
         Self {
             swarm,
             net,
@@ -51,6 +51,7 @@ impl<'a> StartupEventLoop<'a> {
     ) -> Result<(), Box<dyn Error>> {
         loop {
             select! {
+                // TODO: move handle_event to event_loop
                 event = self.swarm.select_next_some() => self.swarm.handle_event(event).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
                     let result: Result<(), Box<dyn Error + Send + Sync>> = match message.command {

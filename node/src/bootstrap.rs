@@ -74,14 +74,14 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         .await;
 
     let api_rx = node.api_channels.1;
-    let mut startup_evloop = event_loop::StartupEventLoop::new(
+    let mut evloop = event_loop::EventLoop::new(
         &mut node.swarm,
-        node.net.clone(),
-        node.blockchain.clone(),
-        node.keypair.clone(),
+        node.net,
+        node.blockchain,
+        node.keypair,
     );
-    startup_evloop.initiate_node().await?;
+    evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
-    let _ = startup_evloop.run(api_rx, txpool_tx, http_server).await;
+    let _ = evloop.run(api_rx, txpool_tx, http_server).await;
     Err("App exited".into())
 }
