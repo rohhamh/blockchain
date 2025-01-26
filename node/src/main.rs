@@ -1,9 +1,9 @@
 pub mod api;
 pub mod bootstrap;
 pub mod cli;
-pub mod mine;
 pub mod network;
 pub mod event_loop;
+pub mod common;
 
 use bootstrap::bootstrap;
 use clap::Parser;

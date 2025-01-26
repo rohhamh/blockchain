@@ -1,13 +1,5 @@
-use std::{
-    collections::BinaryHeap,
-    error::Error,
-    fs,
-    io::{Read, Write},
-    path::Path,
-    sync::Arc,
-};
+use std::{collections::BinaryHeap, error::Error, sync::Arc};
 
-use hex::ToHex;
 use libp2p::futures::StreamExt;
 use tokio::{
     select,
@@ -18,11 +10,11 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{api, cli, event_loop, network, NodeContext};
+use crate::{common, api, cli, event_loop, network, NodeContext};
 use libcore::{
-    crypto::keypair::{self, Keypair},
+    crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{block::Block, Blockchain, PublishMessage, Transaction, Trx},
+    primitives::{Blockchain, PublishMessage, Transaction, Trx},
 };
 
 impl NodeContext {
@@ -74,40 +66,10 @@ impl NodeContext {
     }
 }
 
-fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
-    let key_path = Path::new(&data_dir).join("account.key");
-    if !Path::exists(&key_path) {
-        if let Some(parent) = key_path.parent() {
-            if !Path::exists(parent) {
-                fs::create_dir_all(parent)?;
-                tracing::info!("created directory {}", parent.to_string_lossy());
-            }
-        }
-        let keypair = keypair::generate_keypair();
-        let mut key_file = fs::File::create_new(key_path)?;
-        tracing::info!(
-            "new key generated {}",
-            keypair.verifying_key.to_bytes().encode_hex::<String>()
-        );
-        key_file.write_all(keypair.signing_key.as_bytes())?;
-        return Ok(keypair);
-    }
-    let mut key_file = fs::File::open(key_path.clone())?;
-    assert_eq!(key_file.metadata()?.len(), 32);
-    let mut key_bytes: [u8; 32] = [0; 32];
-    let _ = key_file.read_exact(&mut key_bytes);
-    tracing::info!(
-        "recovered key from {}, key: {:?}",
-        data_dir,
-        key_bytes.encode_hex::<String>()
-    );
-    Ok(Keypair::from_bytes(key_bytes))
-}
-
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
-    let (txpool_tx, txpool_rx) = mpsc::channel::<Transaction>(32);
+    let (txpool_tx, _txpool_rx) = mpsc::channel::<Transaction>(32);
 
-    let mut node = NodeContext::new(args.network, txpool_tx.clone(), get_keypair(args.data_dir)?)?;
+    let mut node = NodeContext::new(args.network, txpool_tx.clone(), common::get_keypair(args.data_dir)?)?;
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 

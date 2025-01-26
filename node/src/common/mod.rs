@@ -1,0 +1,55 @@
+use hex::ToHex;
+use libcore::encode::serialize;
+use libcore::primitives::{AccountRow, Blockchain, PublishMessage};
+use tokio::sync::OwnedMutexGuard;
+use std::io::{Read, Write};
+use std::{error::Error, fs, path::Path};
+
+use libcore::crypto::keypair::{self, Keypair};
+
+use crate::network::p2p::Swarm;
+
+pub fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
+    let key_path = Path::new(&data_dir).join("account.key");
+    if !Path::exists(&key_path) {
+        if let Some(parent) = key_path.parent() {
+            if !Path::exists(parent) {
+                fs::create_dir_all(parent)?;
+                tracing::info!("created directory {}", parent.to_string_lossy());
+            }
+        }
+        let keypair = keypair::generate_keypair();
+        let mut key_file = fs::File::create_new(key_path)?;
+        tracing::info!(
+            "new key generated {}",
+            keypair.verifying_key.to_bytes().encode_hex::<String>()
+        );
+        key_file.write_all(keypair.signing_key.as_bytes())?;
+        return Ok(keypair);
+    }
+    let mut key_file = fs::File::open(key_path.clone())?;
+    assert_eq!(key_file.metadata()?.len(), 32);
+    let mut key_bytes: [u8; 32] = [0; 32];
+    let _ = key_file.read_exact(&mut key_bytes);
+    tracing::info!(
+        "recovered key from {}, key: {:?}",
+        data_dir,
+        key_bytes.encode_hex::<String>()
+    );
+    Ok(Keypair::from_bytes(key_bytes))
+}
+
+pub fn add_self_account_row (
+    swarm: &mut Swarm,
+    net: &str,
+    mut blockchain: OwnedMutexGuard<Blockchain>,
+    account_row: AccountRow,
+) -> Result<(), Box<dyn Error>> {
+    blockchain
+        .get_account_table_mut()
+        .add(account_row.clone())?;
+    tracing::debug!("adding self account row {:?}", account_row);
+    let msg = PublishMessage::AccountRow(account_row);
+    _ = swarm.publish(net, &serialize(&msg).unwrap());
+    Ok(())
+}
