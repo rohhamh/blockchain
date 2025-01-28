@@ -176,7 +176,7 @@ impl<'a> EventLoop<'a> {
     async fn get_live_account_table(&mut self) -> Result<(), Box<dyn Error>> {
         if let Err(err) = self.swarm.publish(
             &self.net,
-            &serialize(&PublishMessage::GetAccountTableSize).unwrap(),
+            &serialize(&PublishMessage::GetAccountChainSize).unwrap(),
         ) {
             return Err(err.into());
         };

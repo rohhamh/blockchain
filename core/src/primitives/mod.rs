@@ -25,18 +25,18 @@ pub type PublicKey = U256;
 pub enum PublishMessage {
     Block(block::Block),
     Transaction(transaction::Transaction),
-    GetAccountTableSize,
-    AskForAccountTable,
+    GetAccountChainSize,
+    AskForAccountChain,
     AccountRow(AccountRow)
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum PeerToPeerMessage {
     Ok,
-    GetAccountTableSize,
-    AccountTableSize(U512),
-    AskForAccountTable,
-    AccountTable(Vec<AccountRow>),
+    GetAccountChainSize,
+    AccountChainSize(U512),
+    AskForAccountChain,
+    AccountChain(Vec<AccountRow>),
     AskForSignature(Vec<u8>),
-    AccountTableWitnessSignature(Vec<u8>)
+    AccountChainWitnessSignature(Vec<u8>)
 }

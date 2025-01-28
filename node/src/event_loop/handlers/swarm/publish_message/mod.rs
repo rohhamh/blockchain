@@ -58,23 +58,23 @@ pub async fn handle_publish_message(
                 }
             };
         }
-        PublishMessage::GetAccountTableSize => {
+        PublishMessage::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;
             let account_table_len = blockchain.get_account_table().accounts().len();
             if let Ok(len) = TryInto::<u128>::try_into(account_table_len) {
                 swarm
                     .behaviour_mut()
                     .request_response
-                    .send_request(&peer_id, PeerToPeerMessage::AccountTableSize(len.into()));
+                    .send_request(&peer_id, PeerToPeerMessage::AccountChainSize(len.into()));
             }
         }
-        PublishMessage::AskForAccountTable => {
-            tracing::info!("{peer_id}: AskForAccountTable");
+        PublishMessage::AskForAccountChain => {
+            tracing::info!("{peer_id}: AskForAccountChain");
             let blockchain = blockchain.clone().lock_owned().await;
             let account_table = blockchain.get_account_table();
             swarm.behaviour_mut().request_response.send_request(
                 &peer_id,
-                PeerToPeerMessage::AccountTable(account_table.accounts().clone()),
+                PeerToPeerMessage::AccountChain(account_table.accounts().clone()),
             );
         }
         PublishMessage::AccountRow(account_row) => {

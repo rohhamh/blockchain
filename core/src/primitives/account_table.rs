@@ -9,22 +9,22 @@ use serde::{Deserialize, Serialize};
 use super::PublicKey;
 
 // TODO: Convert to struct with inner u64 or u128
-type AccountTableIndex = u64;
+type AccountChainIndex = u64;
 type GroupIndex = u64;
 type GroupIdIndex = u64;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct AccountTable {
-    /// The accounts in the `AccountTable`
+pub struct AccountChain {
+    /// The accounts in the `AccountChain`
     accounts: Vec<AccountRow>,
 
     /// Index from public key to vector index
     #[serde(skip_serializing)]
-    index_by_pubkey: HashMap<PublicKey, AccountTableIndex>,
+    index_by_pubkey: HashMap<PublicKey, AccountChainIndex>,
 
     /// Mapping from group to a list of its tenants
     #[serde(skip_serializing)]
-    index_by_group: HashMap<GroupIndex, Vec<AccountTableIndex>>,
+    index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -37,17 +37,17 @@ pub struct AccountRow {
     pub foreign_platform_keys: Vec<U512>,
 }
 
-impl AccountTable {
-    pub fn new(mut rows: Vec<AccountRow>) -> AccountTable {
+impl AccountChain {
+    pub fn new(mut rows: Vec<AccountRow>) -> AccountChain {
         let index_by_pubkey = rows
             .iter()
             .enumerate()
-            .map(|(i, r)| (r.public_key, i as AccountTableIndex))
+            .map(|(i, r)| (r.public_key, i as AccountChainIndex))
             .collect();
-        let mut index_by_group: HashMap<GroupIndex, Vec<AccountTableIndex>> = HashMap::new();
+        let mut index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>> = HashMap::new();
         rows.iter_mut().enumerate().for_each(|(i, r)| {
             let group = index_by_group.entry(r.group).or_default();
-            group.push(i as AccountTableIndex);
+            group.push(i as AccountChainIndex);
             r.id_in_group = (group.len() - 1).try_into().unwrap();
         });
         Self {
@@ -67,7 +67,7 @@ impl AccountTable {
         }
         let len = self.accounts.len();
         self.index_by_pubkey
-            .insert(account.public_key, len as AccountTableIndex);
+            .insert(account.public_key, len as AccountChainIndex);
         let group = self.index_by_group.entry(account.group).or_default();
         self.accounts.push(account);
         let group_id = self.accounts.len() - 1;
@@ -75,7 +75,7 @@ impl AccountTable {
         Ok(())
     }
 
-    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<AccountTableIndex>> {
+    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
             if let Some(groups) = self.index_by_group.get(account_idx) {
                 return Some(groups);
@@ -84,7 +84,7 @@ impl AccountTable {
         None
     }
 
-    pub fn get_groups(&self) -> hash_map::Keys<GroupIndex, Vec<AccountTableIndex>> {
+    pub fn get_groups(&self) -> hash_map::Keys<GroupIndex, Vec<AccountChainIndex>> {
         self.index_by_group.keys()
     }
 
