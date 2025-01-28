@@ -108,7 +108,7 @@ impl<'a> EventLoop<'a> {
         self.try_wait_for_peers().await.unwrap();
         // FIXME: If two nodes start at the same time, both would become witness of group 0
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
-            tracing::info!("found peers, asking for account table");
+            tracing::debug!("found peers, asking for account table");
             self.get_live_account_table().await?;
         } else {
             tracing::info!("no peers found, adding self to account table");
@@ -130,13 +130,13 @@ impl<'a> EventLoop<'a> {
                         sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
                         continue;
                     }
-                    tracing::info!("peer search over");
+                    tracing::debug!("peer search over");
                     return Ok(())
                 }
                 event = self.swarm.select_next_some() => {
                     if let SwarmEvent::ConnectionEstablished {..} = &event {
                         added_peers = false;
-                        tracing::info!("connection established to added peer")
+                        tracing::debug!("connection established to added peer")
                     }
                     self.handle_discovered_events(event, &mut added_peers)
                 },
@@ -152,7 +152,7 @@ impl<'a> EventLoop<'a> {
         if let SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) = event {
             match mdns_event {
                 mdns::Event::Discovered(list) => {
-                    tracing::info!("list of discovered peers {list:?}");
+                    tracing::debug!("list of discovered peers {list:?}");
                     for (peer_id, _multiaddr) in list {
                         self.swarm
                             .behaviour_mut()
@@ -182,7 +182,7 @@ impl<'a> EventLoop<'a> {
         };
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(10));
         tokio::pin!(sleep);
-        tracing::info!("asking peers for their account table");
+        tracing::debug!("asking peers for their account table");
         loop {
             select! {
                 _ = &mut sleep => {
@@ -204,7 +204,7 @@ impl<'a> EventLoop<'a> {
                             request_response::Event::Message{ peer, message }
                         ).await;
                     } else {
-                        tracing::info!("got irrelevant event {event:?}");
+                        tracing::debug!("got irrelevant event {event:?}");
                     }
                 }
             }

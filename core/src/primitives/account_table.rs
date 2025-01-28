@@ -56,6 +56,7 @@ impl AccountTable {
             index_by_group,
         }
     }
+
     pub fn has(&self, public_key: &PublicKey) -> bool {
         self.index_by_pubkey.contains_key(public_key)
     }
