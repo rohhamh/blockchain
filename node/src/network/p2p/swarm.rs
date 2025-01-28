@@ -1,13 +1,12 @@
 use libcore::{
     crypto::keypair::Keypair,
-    encode,
-    primitives::{Blockchain, PeerToPeerMessage, PublishMessage, Transaction},
+    primitives::{PeerToPeerMessage, Transaction},
 };
 use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
     mdns,
     request_response::{self, ProtocolSupport},
-    swarm::{NetworkBehaviour, SwarmEvent},
+    swarm::NetworkBehaviour,
     StreamProtocol,
 };
 use std::{
@@ -15,15 +14,12 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     iter,
     ops::{Deref, DerefMut},
-    sync::Arc,
     time::Duration,
 };
 use tokio::{
     io,
-    sync::{mpsc::Sender, Mutex},
+    sync::mpsc::Sender,
 };
-
-use crate::event_loop::handlers;
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -35,9 +31,8 @@ pub struct Behaviour {
 pub struct Swarm {
     pub behaviour: libp2p::Swarm<Behaviour>,
     pub txpool_tx: Sender<Transaction>,
-    pub blockchain: Arc<Mutex<Blockchain>>,
-    keypair: Keypair,
-    topic: String,
+    pub keypair: Keypair,
+    pub topic: String,
 }
 
 pub struct Topic(gossipsub::IdentTopic);
@@ -77,7 +72,6 @@ impl Swarm {
         topic: &str,
         identity: Keypair,
         txpool_tx: Sender<Transaction>,
-        blockchain: Arc<Mutex<Blockchain>>,
     ) -> Result<Self, Box<dyn Error>> {
         let swarm = libp2p::SwarmBuilder::with_existing_identity(identity.into_libp2p_keypair())
             .with_tokio()
@@ -132,7 +126,6 @@ impl Swarm {
         Ok(Swarm {
             behaviour: swarm,
             txpool_tx,
-            blockchain,
             keypair: identity.clone(),
             topic: topic.to_string(),
         })
@@ -151,60 +144,6 @@ impl Swarm {
     ) -> Result<gossipsub::MessageId, PublishError> {
         let topic = gossipsub::IdentTopic::new(topic);
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
-    }
-
-    pub async fn handle_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
-        tracing::debug!("Got event {:?}", event);
-        match event {
-            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
-                mdns::Event::Discovered(list) => {
-                    for (peer_id, _multiaddr) in list {
-                        self.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
-                    }
-                }
-                mdns::Event::Expired(list) => {
-                    for (peer_id, _multiaddr) in list {
-                        self.behaviour_mut()
-                            .gossipsub
-                            .remove_explicit_peer(&peer_id);
-                    }
-                }
-            },
-            SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
-                propagation_source: peer_id,
-                message_id: id,
-                message,
-            })) => {
-                let msg = match encode::deserialize::<PublishMessage>(&message.data) {
-                    Ok(val) => val,
-                    Err(err) => {
-                        tracing::info!(
-                            "Conversion error: {}\nGot message: '{}' with id: {id} from peer: {peer_id}",
-                            err,
-                            String::from_utf8_lossy(&message.data),
-                        );
-                        return;
-                    }
-                };
-                handlers::publish_message::handle_publish_message(
-                    self,
-                    self.blockchain.clone(),
-                    msg,
-                    peer_id,
-                ).await;
-            }
-            SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
-                handlers::request_response::handle_request_response_event(
-                    self,
-                    &self.topic.clone(),
-                    self.blockchain.clone(),
-                    &mut self.keypair.clone(),
-                    request_response_event,
-                )
-                .await;
-            }
-            _ => (),
-        }
     }
 }
 

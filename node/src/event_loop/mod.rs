@@ -51,8 +51,7 @@ impl<'a> EventLoop<'a> {
     ) -> Result<(), Box<dyn Error>> {
         loop {
             select! {
-                // TODO: move handle_event to event_loop
-                event = self.swarm.select_next_some() => self.swarm.handle_event(event).await,
+                event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
                     let result: Result<(), Box<dyn Error + Send + Sync>> = match message.command {
                         api::Command::MakeTransaction(api_trx) => {
@@ -197,7 +196,7 @@ impl<'a> EventLoop<'a> {
                         )
                     ) = event {
                         sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
-                        handlers::request_response::handle_request_response_event(
+                        handlers::swarm::request_response::handle_request_response_event(
                             self.swarm,
                             &self.net,
                             self.blockchain.clone(),

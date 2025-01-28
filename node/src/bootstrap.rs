@@ -30,7 +30,6 @@ impl NodeContext {
                 net.clone().as_str(),
                 keypair,
                 txpool_tx,
-                blockchain.clone(),
             )?,
             net,
         })

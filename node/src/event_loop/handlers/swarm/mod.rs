@@ -1,0 +1,70 @@
+pub mod publish_message;
+pub mod request_response;
+
+use std::sync::Arc;
+
+use libcore::{
+    encode,
+    primitives::{Blockchain, PublishMessage},
+};
+use libp2p::{gossipsub, mdns, swarm::SwarmEvent};
+use tokio::sync::Mutex;
+
+use crate::network::p2p::{BehaviourEvent, Swarm};
+
+pub async fn handle_event(
+    swarm: &mut Swarm,
+    blockchain: &mut Arc<Mutex<Blockchain>>,
+    event: SwarmEvent<BehaviourEvent>,
+) {
+    tracing::debug!("Got event {:?}", event);
+    match event {
+        SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
+            mdns::Event::Discovered(list) => {
+                for (peer_id, _multiaddr) in list {
+                    swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+                }
+            }
+            mdns::Event::Expired(list) => {
+                for (peer_id, _multiaddr) in list {
+                    swarm
+                        .behaviour_mut()
+                        .gossipsub
+                        .remove_explicit_peer(&peer_id);
+                }
+            }
+        },
+        SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
+            propagation_source: peer_id,
+            message_id: id,
+            message,
+        })) => {
+            let msg = match encode::deserialize::<PublishMessage>(&message.data) {
+                Ok(val) => val,
+                Err(err) => {
+                    tracing::info!(
+                            "Conversion error: {}\nGot message: '{}' with id: {id} from peer: {peer_id}",
+                            err,
+                            String::from_utf8_lossy(&message.data),
+                        );
+                    return;
+                }
+            };
+            publish_message::handle_publish_message(swarm, blockchain.clone(), msg, peer_id)
+                .await;
+        }
+        SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
+            let topic = swarm.topic.clone();
+            let mut keypair = swarm.keypair.clone();
+            request_response::handle_request_response_event(
+                swarm,
+                &topic,
+                blockchain.clone(),
+                &mut keypair,
+                request_response_event,
+            )
+            .await;
+        }
+        _ => (),
+    }
+}
