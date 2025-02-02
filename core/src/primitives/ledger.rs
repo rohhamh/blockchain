@@ -4,7 +4,22 @@ use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Ledger(pub HashMap<super::PublicKey, Vec<Trx>>);
+pub struct Ledger(pub HashMap<super::PublicKey, TrxChain>);
+
+#[derive(Default, Debug, Serialize, Deserialize)]
+pub struct TrxChain {
+    pub chain: Vec<Trx>
+}
+
+impl TrxChain {
+    pub fn new(chain: Vec<Trx>) -> Self {
+        Self { chain }
+    }
+
+    pub fn push(&mut self, trx: Trx) {
+        self.chain.push(trx);
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Trx {
@@ -17,7 +32,7 @@ pub struct Trx {
 }
 
 impl Ledger {
-    pub fn get_transactions(&mut self, identity: super::PublicKey) -> &mut Vec<Trx> {
+    pub fn get_transactions(&mut self, identity: super::PublicKey) -> &mut TrxChain {
         self.0.entry(identity).or_default()
     }
 }

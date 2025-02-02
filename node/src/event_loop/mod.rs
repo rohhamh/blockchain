@@ -59,7 +59,7 @@ impl<'a> EventLoop<'a> {
                                 return Err("invalid recipient address".into())
                             }
                             let mut tx = primitives::Transaction::new(api_trx.into(), None, None, None);
-                            if let Err(error) = tx.sign_and_update_and_set_sender(&mut self.keypair) {
+                            if let Err(error) = tx.sign_and_set_sender(&mut self.keypair) {
                                 return Err(Box::from(error.to_string()))
                             }
                             if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }

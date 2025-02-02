@@ -111,7 +111,7 @@ impl Transaction {
         Ok(signature)
     }
 
-    pub fn sign_and_update_and_set_sender(
+    pub fn sign_and_set_sender(
         &mut self,
         keypair: &mut Keypair,
     ) -> Result<[u8; 64], Box<dyn Error>> {
