@@ -13,8 +13,8 @@ pub use blockchain::*;
 pub mod transaction;
 pub use transaction::*;
 
-pub mod account_table;
-pub use account_table::*;
+pub mod account_chain;
+pub use account_chain::*;
 
 pub mod ledger;
 pub use ledger::*;

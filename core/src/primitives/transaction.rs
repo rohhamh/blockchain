@@ -104,7 +104,7 @@ impl Transaction {
         }
     }
 
-    pub fn sign_and_update(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
@@ -119,7 +119,7 @@ impl Transaction {
         let signature = keypair.signing_key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
         let verifying_key: &[u8; 32] = keypair.verifying_key.as_bytes();
-        self.sender = Some((*verifying_key).into());
+        self.sender = Some(verifying_key.into());
         Ok(signature)
     }
 
