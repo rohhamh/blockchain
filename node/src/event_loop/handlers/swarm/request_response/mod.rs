@@ -32,7 +32,7 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessage::AccountChainSize(peer_account_table_len) => {
                     let blockchain = blockchain.clone().lock_owned().await;
-                    let account_table_len = blockchain.get_account_table().accounts().len();
+                    let account_table_len = blockchain.get_account_chain().accounts().len();
                     tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
                     if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
                         swarm
@@ -45,7 +45,7 @@ pub async fn handle_request_response_event(
                 PeerToPeerMessage::AskForAccountChain => {
                     tracing::info!("{peer} is asking for AccountChain");
                     let mut blockchain = blockchain.lock().await;
-                    let account_table = blockchain.get_account_table_mut();
+                    let account_table = blockchain.get_account_chain_mut();
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
                         PeerToPeerMessage::AccountChain(account_table.accounts().clone()),
@@ -55,9 +55,9 @@ pub async fn handle_request_response_event(
                 PeerToPeerMessage::AccountChain(their_account_table_rows) => {
                     tracing::info!("{peer} sent their AccountChain");
                     let mut blockchain = blockchain.lock().await;
-                    let our_len = blockchain.get_account_table().accounts().len();
+                    let our_len = blockchain.get_account_chain().accounts().len();
                     if our_len < their_account_table_rows.len() {
-                        blockchain.set_account_table(AccountChain::new(their_account_table_rows));
+                        blockchain.set_account_chain(AccountChain::new(their_account_table_rows));
                         tracing::info!("AccountChain updated according to peer {peer}");
                     } else {
                         tracing::info!("{peer} sent their account table but ours wasn't updated");
@@ -68,7 +68,7 @@ pub async fn handle_request_response_event(
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
                         PeerToPeerMessage::AccountChainSize(
-                            blockchain.get_account_table().accounts().len().into(),
+                            blockchain.get_account_chain().accounts().len().into(),
                         ),
                     );
                 }
@@ -85,7 +85,7 @@ pub async fn handle_request_response_event(
                     tracing::info!("witness {peer} sent their signature");
                     let public_key: U256 = keypair.verifying_key.as_bytes().into();
                     let mut blockchain = blockchain.clone().lock_owned().await;
-                    let account_table = blockchain.get_account_table_mut();
+                    let account_table = blockchain.get_account_chain_mut();
                     let (group, group_id) = account_table.get_next_group_and_id();
                     // NOTE: What if group changes by the time signature arrives?
                     // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
@@ -111,9 +111,9 @@ pub async fn handle_request_response_event(
                 PeerToPeerMessage::AccountChain(their_account_table_rows) => {
                     tracing::info!("{peer} sent their AccountChain");
                     let mut blockchain = blockchain.lock().await;
-                    let our_len = blockchain.get_account_table().accounts().len();
+                    let our_len = blockchain.get_account_chain().accounts().len();
                     if our_len < their_account_table_rows.len() {
-                        blockchain.set_account_table(AccountChain::new(their_account_table_rows));
+                        blockchain.set_account_chain(AccountChain::new(their_account_table_rows));
                         tracing::info!("AccountChain updated according to peer {peer}");
                     } else {
                         tracing::info!("{peer} sent their account table but ours wasn't updated");

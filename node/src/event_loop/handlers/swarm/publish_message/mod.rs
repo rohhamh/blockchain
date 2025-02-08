@@ -60,7 +60,7 @@ pub async fn handle_publish_message(
         }
         PublishMessage::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;
-            let account_table_len = blockchain.get_account_table().accounts().len();
+            let account_table_len = blockchain.get_account_chain().accounts().len();
             if let Ok(len) = TryInto::<u128>::try_into(account_table_len) {
                 swarm
                     .behaviour_mut()
@@ -71,7 +71,7 @@ pub async fn handle_publish_message(
         PublishMessage::AskForAccountChain => {
             tracing::info!("{peer_id}: AskForAccountChain");
             let blockchain = blockchain.clone().lock_owned().await;
-            let account_table = blockchain.get_account_table();
+            let account_table = blockchain.get_account_chain();
             swarm.behaviour_mut().request_response.send_request(
                 &peer_id,
                 PeerToPeerMessage::AccountChain(account_table.accounts().clone()),
@@ -80,7 +80,7 @@ pub async fn handle_publish_message(
         PublishMessage::AccountRow(account_row) => {
             tracing::info!("new account row from {peer_id}");
             let mut blockchain = blockchain.lock().await;
-            let account_table = blockchain.get_account_table_mut();
+            let account_table = blockchain.get_account_chain_mut();
             if !account_table.has(&account_row.public_key) {
                 tracing::info!(
                     "updating account_table with group {} and group member {}",

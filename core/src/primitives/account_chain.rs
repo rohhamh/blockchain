@@ -135,4 +135,7 @@ impl AccountChain {
     pub fn accounts(&self) -> &Vec<AccountRow> {
         &self.accounts
     }
+    pub fn accounts_mut(&mut self) -> &mut Vec<AccountRow> {
+        &mut self.accounts
+    }
 }

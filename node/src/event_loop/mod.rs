@@ -3,11 +3,12 @@ use std::{error::Error, sync::Arc};
 use crate::{api, common::add_self_account_row, network::p2p::BehaviourEvent};
 use libcore::{
     crypto::keypair::{Keypair, Signature},
-    encode::serialize,
-    primitives::{self, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    encode::{self, serialize},
+    primitives::{self, AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage, Transaction},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
 use primitive_types::U256;
+use serde::Serialize;
 use tokio::{
     select,
     sync::{
@@ -68,7 +69,7 @@ impl<'a> EventLoop<'a> {
                                 Err(err) => { return Err(err) },
                             };
                             let _ = txpool_tx.send(tx.clone()).await;
-                            let mut blockchain = self.blockchain.clone().lock_owned().await;
+                            let mut blockchain = self.blockchain.lock().await;
                             let ledger = blockchain.get_ledger_mut();
                             let trxs = ledger.get_transactions(self.keypair.verifying_key.to_bytes().into());
                             let trx = primitives::Trx {
@@ -115,6 +116,18 @@ impl<'a> EventLoop<'a> {
             self.check_add_self_to_account_table().await?;
         }
         Ok(())
+    }
+
+    async fn get_witness_signature(&mut self, trx: &Transaction) -> Result<(), Box<dyn Error>> {
+        let bytes = encode::serialize(trx)?;
+        let mg = PeerToPeerMessage::AskForSignature(bytes);
+        let mut bc = self.blockchain.lock().await;
+        let mut account_chain = bc.get_account_chain_mut();
+        self.swarm
+            .behaviour_mut()
+            .request_response
+            .send_request(&self.get_witness_peer_id(&mut account_chain), mg);
+        return Ok(());
     }
 
     async fn try_wait_for_peers(&mut self) -> Result<(), Box<dyn Error>> {
@@ -214,7 +227,7 @@ impl<'a> EventLoop<'a> {
     async fn check_add_self_to_account_table(&mut self) -> Result<(), Box<dyn Error>> {
         // TODO: add own key to account table
         let mut blockchain = self.blockchain.clone().lock_owned().await;
-        let account_table = blockchain.get_account_table_mut();
+        let account_table = blockchain.get_account_chain_mut();
         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
 
         if account_table.has(&public_key) {
@@ -266,5 +279,24 @@ impl<'a> EventLoop<'a> {
                 .send_request(&witness_peer_id, PeerToPeerMessage::AskForSignature(tbs));
         }
         Ok(())
+    }
+
+    fn get_witness_peer_id(&self, account_table: &mut AccountChain) -> PeerId {
+        let (group, _) = account_table.get_next_group_and_id();
+        let witness_account_row = account_table
+            .get_account_row_by_group_and_group_id(group, 0)
+            .expect("witness not found in group {group}");
+        let mut witness_public_key = [0; 32];
+        witness_account_row
+            .public_key
+            .to_big_endian(&mut witness_public_key);
+        let public_key =
+            libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
+        let libp2p_public_key =
+            libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
+                .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
+        let witness_peer_id =
+            PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
+        witness_peer_id
     }
 }

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::block::Block;
 use super::hash::Hash;
-use super::{AccountChain, Ledger};
+use super::{AccountChain, AccountRow, Ledger};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
@@ -34,6 +34,10 @@ impl Blockchain {
         self.chain.last().unwrap().clone()
     }
 
+    pub fn get_latest_account(&self) -> AccountRow {
+        self.account_chain.accounts().last().unwrap().clone()
+    }
+
     pub fn get_difficulty(&self) -> U256 {
         U256::MAX / (u16::from(u8::MAX) * 200)
     }
@@ -55,15 +59,15 @@ impl Blockchain {
         None
     }
     
-    pub fn get_account_table(&self) -> &AccountChain {
+    pub fn get_account_chain(&self) -> &AccountChain {
         &self.account_chain
     }
 
-    pub fn get_account_table_mut(&mut self) -> &mut AccountChain {
+    pub fn get_account_chain_mut(&mut self) -> &mut AccountChain {
         &mut self.account_chain
     }
 
-    pub fn set_account_table(&mut self, account_table: AccountChain) {
+    pub fn set_account_chain(&mut self, account_table: AccountChain) {
         self.account_chain = account_table;
     }
 

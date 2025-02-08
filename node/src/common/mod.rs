@@ -46,7 +46,7 @@ pub fn add_self_account_row (
     account_row: AccountRow,
 ) -> Result<(), Box<dyn Error>> {
     blockchain
-        .get_account_table_mut()
+        .get_account_chain_mut()
         .add(account_row.clone())?;
     tracing::debug!("adding self account row {:?}", account_row);
     let msg = PublishMessage::AccountRow(account_row);
