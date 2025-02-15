@@ -35,4 +35,8 @@ impl Ledger {
     pub fn get_transactions(&mut self, identity: super::PublicKey) -> &mut TrxChain {
         self.0.entry(identity).or_default()
     }
+
+    pub fn push_transaction(&mut self, identity: super::PublicKey, trx: Trx) {
+        self.0.entry(identity).or_default().push(trx)
+    }
 }

@@ -114,6 +114,8 @@ impl Swarm {
                     PeerToPeerMessage,
                     PeerToPeerMessage,
                 >::new(req_res_protocols, Default::default());
+
+
                 Ok(Behaviour {
                     gossipsub,
                     mdns,
