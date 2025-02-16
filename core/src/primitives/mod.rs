@@ -39,5 +39,7 @@ pub enum PeerToPeerMessage {
     AccountChain(Vec<AccountRow>),
     AskForSignature(Vec<u8>),
     AccountChainWitnessSignature(Vec<u8>),
-    TrxForSignature(Trx)
+    // FIXME: Have either Transaction or Trx
+    TrxForSignature(Transaction),
+    SignedTrx(Trx),
 }

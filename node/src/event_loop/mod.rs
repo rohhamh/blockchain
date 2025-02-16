@@ -67,7 +67,7 @@ impl<'a> EventLoop<'a> {
                                 Ok(val) => val,
                                 Err(err) => { return Err(err) },
                             };
-                            let _ = txpool_tx.send(tx.clone()).await;
+                            //let _ = txpool_tx.send(tx.clone()).await;
                             let trx = primitives::Trx {
                                 sender: tx.sender.unwrap(),
                                 recipient: tx.inner.recipient,
@@ -77,7 +77,7 @@ impl<'a> EventLoop<'a> {
                                 witness_signature: tx.signature.unwrap(),
                                 currency: "default".to_string()
                             };
-                            self.swarm.behaviour_mut().request_response.send_request(witne, request)
+                            Ok(())
                             //let mut blockchain = self.blockchain.lock().await;
                             //let ledger = blockchain.get_ledger_mut();
                             //ledger.push_transaction(self.keypair.verifying_key.to_bytes().into(), trx);
@@ -214,14 +214,14 @@ impl<'a> EventLoop<'a> {
     async fn check_add_self_to_account_table(&mut self) -> Result<(), Box<dyn Error>> {
         // TODO: add own key to account table
         let mut blockchain = self.blockchain.clone().lock_owned().await;
-        let account_table = blockchain.get_account_chain_mut();
+        let account_chain = blockchain.get_account_chain_mut();
         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
 
-        if account_table.has(&public_key) {
+        if account_chain.has(&public_key) {
             return Ok(());
         }
 
-        let (group, group_id) = account_table.get_next_group_and_id();
+        let (group, group_id) = account_chain.get_next_group_and_id();
         let mut public_key_u8 = [0; 32];
         public_key.to_big_endian(&mut public_key_u8);
         let tbs = [
@@ -243,8 +243,7 @@ impl<'a> EventLoop<'a> {
             };
             add_self_account_row(self.swarm, &self.net, blockchain, account_row)?;
         } else {
-            let witness_account_row = account_table
-                .get_account_row_by_group_and_group_id(group, 0)
+            let witness_account_row = account_chain.get_witness_row(group)
                 .expect("witness not found in group {group}");
             let witness_peer_id = witness_account_row.get_libp2p_peer_id();
             tracing::info!(

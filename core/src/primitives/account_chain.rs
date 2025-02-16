@@ -148,6 +148,14 @@ impl AccountChain {
         Some(&self.accounts[idx])
     }
 
+    pub fn get_witness_row(&self, group: GroupIndex) -> Option<&AccountRow> {
+        let group = self.index_by_group.get(&group)?;
+        let idx: usize = group[<usize>::try_from(0).unwrap()]
+            .try_into()
+            .expect("Failed to convert account_idx to usize");
+        Some(&self.accounts[idx])
+    }
+
     pub fn accounts(&self) -> &Vec<AccountRow> {
         &self.accounts
     }

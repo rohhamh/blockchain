@@ -1,6 +1,7 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
-    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage},
+    encode::serialize,
+    primitives::{self, AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
@@ -103,13 +104,43 @@ pub async fn handle_request_response_event(
                     _ = add_self_account_row(swarm, net, blockchain, account_row);
                     tracing::info!("added self account row");
                 }
-                PeerToPeerMessage::TrxForSignature(trx) => {
-                    _ = swarm.behaviour_mut().request_response.send_response(
-                        channel,
-                        PeerToPeerMessage::AccountChainWitnessSignature(
-                            keypair.signing_key.sign(tbs.as_slice()).to_vec(),
-                        ),
-                    );
+                PeerToPeerMessage::TrxForSignature(mut tx) => {
+                    // TODO: Maybe reject if we're not witness?
+                    match serialize(&PublishMessage::Transaction(tx.clone())) {
+                        Ok(tbs) => {
+                            let Ok(signature) = tx.sign(&mut keypair.signing_key) else {
+                                tracing::error!("error signing tx {tx:?}");
+                                return;
+                            };
+                            let trx = primitives::Trx {
+                                sender: tx.sender.unwrap(),
+                                recipient: tx.inner.recipient,
+                                amount: tx.inner.amount,
+                                sender_signature: tx.signature.unwrap(),
+                                witness_signature: signature.into(),
+                                currency: "default".to_string(),
+                            };
+                            _ = swarm
+                                .behaviour_mut()
+                                .request_response
+                                .send_response(channel, PeerToPeerMessage::SignedTrx(trx.clone()));
+                            if let Err(err) = swarm.publish(net, &tbs) {
+                                tracing::error!("error publishing trx {trx:?}, tbs {tbs:?}: {err}");
+                                return;
+                            }
+                            let mut blockchain = blockchain.lock().await;
+                            let ledger = blockchain.get_ledger_mut();
+                            ledger.push_transaction(trx.sender, trx);
+                        }
+                        Err(err) => {
+                            tracing::error!("error serializing trx {tx:?}: {err}");
+                        }
+                    };
+                }
+                PeerToPeerMessage::SignedTrx(trx) => {
+                    let mut blockchain = blockchain.lock().await;
+                    let ledger = blockchain.get_ledger_mut();
+                    ledger.push_transaction(trx.sender.into(), trx);
                 }
             },
             request_response::Message::Response {

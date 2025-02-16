@@ -58,7 +58,7 @@ impl Blockchain {
         }
         None
     }
-    
+
     pub fn get_account_chain(&self) -> &AccountChain {
         &self.account_chain
     }
