@@ -1,6 +1,6 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
-    primitives::{AccountRow, AccountChain, Blockchain, PeerToPeerMessage},
+    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage},
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
@@ -102,6 +102,14 @@ pub async fn handle_request_response_event(
                     };
                     _ = add_self_account_row(swarm, net, blockchain, account_row);
                     tracing::info!("added self account row");
+                }
+                PeerToPeerMessage::TrxForSignature(trx) => {
+                    _ = swarm.behaviour_mut().request_response.send_response(
+                        channel,
+                        PeerToPeerMessage::AccountChainWitnessSignature(
+                            keypair.signing_key.sign(tbs.as_slice()).to_vec(),
+                        ),
+                    );
                 }
             },
             request_response::Message::Response {

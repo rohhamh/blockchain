@@ -77,16 +77,17 @@ impl<'a> EventLoop<'a> {
                                 witness_signature: tx.signature.unwrap(),
                                 currency: "default".to_string()
                             };
-                            let mut blockchain = self.blockchain.lock().await;
-                            let ledger = blockchain.get_ledger_mut();
-                            ledger.push_transaction(self.keypair.verifying_key.to_bytes().into(), trx);
-                            match self.swarm.publish(&self.net, &to_publish) {
-                                Ok(_) => Ok(()),
-                                Err(err) => {
-                                    tracing::info!("Unhandled publish error {}", err);
-                                    Ok(())
-                                },
-                            }
+                            self.swarm.behaviour_mut().request_response.send_request(witne, request)
+                            //let mut blockchain = self.blockchain.lock().await;
+                            //let ledger = blockchain.get_ledger_mut();
+                            //ledger.push_transaction(self.keypair.verifying_key.to_bytes().into(), trx);
+                            //match self.swarm.publish(&self.net, &to_publish) {
+                            //    Ok(_) => Ok(()),
+                            //    Err(err) => {
+                            //        tracing::info!("Unhandled publish error {}", err);
+                            //        Ok(())
+                            //    },
+                            //}
                         },
                     };
                     let _ = message.rsp.send(result);
@@ -213,7 +214,7 @@ impl<'a> EventLoop<'a> {
     async fn check_add_self_to_account_table(&mut self) -> Result<(), Box<dyn Error>> {
         // TODO: add own key to account table
         let mut blockchain = self.blockchain.clone().lock_owned().await;
-        let account_table = blockchain.get_account_table_mut();
+        let account_table = blockchain.get_account_chain_mut();
         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
 
         if account_table.has(&public_key) {
@@ -245,17 +246,7 @@ impl<'a> EventLoop<'a> {
             let witness_account_row = account_table
                 .get_account_row_by_group_and_group_id(group, 0)
                 .expect("witness not found in group {group}");
-            let mut witness_public_key = [0; 32];
-            witness_account_row
-                .public_key
-                .to_big_endian(&mut witness_public_key);
-            let public_key =
-                libcore::crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
-            let libp2p_public_key =
-                libp2p::identity::ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
-                    .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
-            let witness_peer_id =
-                PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key));
+            let witness_peer_id = witness_account_row.get_libp2p_peer_id();
             tracing::info!(
                 "asking witness of group {group} with id {witness_peer_id} for their signature"
             );

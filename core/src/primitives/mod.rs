@@ -38,5 +38,6 @@ pub enum PeerToPeerMessage {
     AskForAccountChain,
     AccountChain(Vec<AccountRow>),
     AskForSignature(Vec<u8>),
-    AccountChainWitnessSignature(Vec<u8>)
+    AccountChainWitnessSignature(Vec<u8>),
+    TrxForSignature(Trx)
 }

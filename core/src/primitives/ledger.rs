@@ -21,7 +21,7 @@ impl TrxChain {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trx {
     pub sender: U256,
     pub recipient: U256,

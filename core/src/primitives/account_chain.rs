@@ -3,8 +3,11 @@ use std::{
     error::Error,
 };
 
+use libp2p::{identity::ed25519, PeerId};
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
+
+use crate::crypto;
 
 use super::PublicKey;
 
@@ -35,6 +38,19 @@ pub struct AccountRow {
     pub witness_id: PublicKey,
     pub witness_signature: U512,
     pub foreign_platform_keys: Vec<U512>,
+}
+
+impl AccountRow {
+    pub fn get_libp2p_peer_id(&self) -> PeerId {
+        let mut witness_public_key = [0; 32];
+        self.public_key.to_big_endian(&mut witness_public_key);
+        let public_key =
+            crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
+        let libp2p_public_key =
+            ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
+                .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
+        PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key))
+    }
 }
 
 impl AccountChain {
