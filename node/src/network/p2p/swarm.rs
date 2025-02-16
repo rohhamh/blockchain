@@ -3,11 +3,12 @@ use libcore::{
     primitives::{PeerToPeerMessage, Transaction},
 };
 use libp2p::{
+    autonat,
     gossipsub::{self, PublishError, ValidationMode},
-    mdns,
+    identify, kad, mdns,
     request_response::{self, ProtocolSupport},
     swarm::NetworkBehaviour,
-    StreamProtocol,
+    PeerId, StreamProtocol,
 };
 use std::{
     error::Error,
@@ -16,16 +17,16 @@ use std::{
     ops::{Deref, DerefMut},
     time::Duration,
 };
-use tokio::{
-    io,
-    sync::mpsc::Sender,
-};
+use tokio::{io, sync::mpsc::Sender};
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
     pub gossipsub: gossipsub::Behaviour,
     pub mdns: mdns::tokio::Behaviour,
     pub request_response: request_response::json::Behaviour<PeerToPeerMessage, PeerToPeerMessage>,
+    pub kad: kad::Behaviour<kad::store::MemoryStore>,
+    pub identify: identify::Behaviour,
+    pub autonat: autonat::Behaviour,
 }
 
 pub struct Swarm {
@@ -67,13 +68,22 @@ impl IntoLibp2pKeypair for Keypair {
     }
 }
 
+const BOOTNODES: [&str; 5] = [
+    "12D3KooWDuBAWHyAtxjZExoTQv6fyTjVNMK2NTuiuUPuHQ29dKtw",
+    "QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
+    "QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
+    "QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
+    "QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
+];
+
 impl Swarm {
     pub fn new(
         topic: &str,
         identity: Keypair,
         txpool_tx: Sender<Transaction>,
     ) -> Result<Self, Box<dyn Error>> {
-        let swarm = libp2p::SwarmBuilder::with_existing_identity(identity.into_libp2p_keypair())
+        let kp = identity.into_libp2p_keypair();
+        let swarm = libp2p::SwarmBuilder::with_existing_identity(kp.clone())
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
@@ -115,11 +125,39 @@ impl Swarm {
                     PeerToPeerMessage,
                 >::new(req_res_protocols, Default::default());
 
+                let peer_id = kp.public().clone().to_peer_id();
+                let mem = kad::store::MemoryStore::new(peer_id);
+
+                // TODO: Check if Kademlia works
+                let mut k: kad::Behaviour<kad::store::MemoryStore> =
+                    kad::Behaviour::new(peer_id, mem);
+                k.add_address(&peer_id, "/ip4/127.0.0.1".parse().unwrap());
+
+                for peer in &BOOTNODES {
+                    let parsed_peer = &peer.parse::<PeerId>()?;
+                    tracing::info!("adding bootnode {:?}", parsed_peer);
+                    k.add_address(&peer.parse()?, "/dnsaddr/bootstrap.libp2p.io".parse()?);
+                }
+                
+                if let Err(e) = k.bootstrap() {
+                    tracing::error!("error bootstraping Kademlia: {e}");
+                    return Err(e.into())
+                }
+
+                let id = identify::Behaviour::new(identify::Config::new(
+                    "ipfs/0.1.0".into(),
+                    kp.public(),
+                ));
+
+                let autonat = autonat::Behaviour::new(peer_id, Default::default());
 
                 Ok(Behaviour {
                     gossipsub,
                     mdns,
                     request_response: req_res,
+                    kad: k,
+                    identify: id,
+                    autonat,
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
