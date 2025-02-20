@@ -11,7 +11,7 @@ use primitive_types::U256;
 use tokio::{
     select,
     sync::{
-        mpsc::{Receiver, Sender},
+        mpsc::Receiver,
         Mutex,
     },
     task::JoinHandle,
@@ -46,7 +46,6 @@ impl<'a> EventLoop<'a> {
     pub async fn run(
         mut self,
         mut api_rx: Receiver<api::types::Data>,
-        txpool_tx: Sender<primitives::Transaction>,
         mut http_server: JoinHandle<()>,
     ) -> Result<(), Box<dyn Error>> {
         loop {
@@ -70,6 +69,15 @@ impl<'a> EventLoop<'a> {
                                 tracing::error!(error);
                                 return Err(error.into())
                             };
+                            let witness = account_chain.get_witness_row(my_row.group).unwrap();
+                            self
+                                .swarm
+                                .behaviour_mut()
+                                .request_response
+                                .send_request(
+                                    &witness.as_libp2p_peer_id(),
+                                    PeerToPeerMessage::TrxForSignature(tx)
+                                );
                             Ok(())
                         },
                     };
@@ -234,7 +242,7 @@ impl<'a> EventLoop<'a> {
             let witness_account_row = account_chain
                 .get_witness_row(group)
                 .expect("witness not found in group {group}");
-            let witness_peer_id = witness_account_row.get_libp2p_peer_id();
+            let witness_peer_id = witness_account_row.as_libp2p_peer_id();
             tracing::info!(
                 "asking witness of group {group} with id {witness_peer_id} for their signature"
             );

@@ -41,7 +41,7 @@ pub struct AccountRow {
 }
 
 impl AccountRow {
-    pub fn get_libp2p_peer_id(&self) -> PeerId {
+    pub fn as_libp2p_peer_id(&self) -> PeerId {
         let mut witness_public_key = [0; 32];
         self.public_key.to_big_endian(&mut witness_public_key);
         let public_key =

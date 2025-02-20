@@ -127,6 +127,7 @@ pub async fn handle_request_response_event(
                                 .behaviour_mut()
                                 .request_response
                                 .send_response(channel, PeerToPeerMessage::SignedTrx(trx.clone()));
+                            // TODO: Might change so that the trx owner publishes it instead
                             if let Err(err) = swarm.publish(net, &tbs) {
                                 tracing::error!("error publishing trx {trx:?}, tbs {tbs:?}: {err}");
                                 return;

@@ -81,6 +81,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     );
     evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
-    let _ = evloop.run(api_rx, txpool_tx, http_server).await;
+    let _ = evloop.run(api_rx, http_server).await;
     Err("App exited".into())
 }

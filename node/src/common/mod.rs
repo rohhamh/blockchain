@@ -44,11 +44,18 @@ pub fn add_self_account_row (
     net: &str,
     mut blockchain: OwnedMutexGuard<Blockchain>,
     account_row: AccountRow,
-) -> Result<libp2p::gossipsub::MessageId, Box<dyn Error>> {
+) -> Result<(), Box<dyn Error>> {
     blockchain
         .get_account_chain_mut()
         .add(account_row.clone())?;
     tracing::debug!("adding self account row {:?}", account_row);
     let msg = PublishMessage::AccountRow(account_row);
-    Ok(swarm.publish(net, &serialize(&msg).unwrap())?)
+    let result = swarm.publish(net, &serialize(&msg).unwrap());
+    if let Err(e) = result {
+        match e {
+            libp2p::gossipsub::PublishError::InsufficientPeers => return Ok(()),
+            _ => return Err(e.into())
+        }
+    }
+    Ok(())
 }
