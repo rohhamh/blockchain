@@ -68,13 +68,10 @@ impl IntoLibp2pKeypair for Keypair {
     }
 }
 
-const BOOTNODES: [&str; 5] = [
-    "12D3KooWDuBAWHyAtxjZExoTQv6fyTjVNMK2NTuiuUPuHQ29dKtw",
-    "QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
-    "QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
-    "QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
-    "QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
-];
+const BOOTNODES: [(&str, &str); 1] = [(
+    "12D3KooWFUDUf41FRVgjd1L9xP7MC4NWjzUkh8zDe5fpbN8fjo12",
+    "/ip4/51.254.199.6/tcp/49868",
+)];
 
 impl Swarm {
     pub fn new(
@@ -131,17 +128,25 @@ impl Swarm {
                 // TODO: Check if Kademlia works
                 let mut k: kad::Behaviour<kad::store::MemoryStore> =
                     kad::Behaviour::new(peer_id, mem);
+
                 k.add_address(&peer_id, "/ip4/127.0.0.1".parse().unwrap());
 
-                for peer in &BOOTNODES {
-                    let parsed_peer = &peer.parse::<PeerId>()?;
-                    tracing::info!("adding bootnode {:?}", parsed_peer);
-                    k.add_address(&peer.parse()?, "/dnsaddr/bootstrap.libp2p.io".parse()?);
-                }
-                
-                if let Err(e) = k.bootstrap() {
-                    tracing::error!("error bootstraping Kademlia: {e}");
-                    return Err(e.into())
+                if !BOOTNODES
+                    .iter()
+                    .filter(|(peer, _addr)| *peer != peer_id.to_string())
+                    .collect::<Vec<_>>()
+                    .is_empty()
+                {
+                    for (peer_id, addr) in &BOOTNODES {
+                        let parsed_peer = &peer_id.parse::<PeerId>()?;
+                        tracing::info!("adding bootnode {:?}", parsed_peer);
+                        k.add_address(&peer_id.parse()?, addr.parse()?);
+                    }
+
+                    if let Err(e) = k.bootstrap() {
+                        tracing::error!("error bootstraping Kademlia: {e}");
+                        return Err(e.into());
+                    }
                 }
 
                 let id = identify::Behaviour::new(identify::Config::new(

@@ -6,7 +6,7 @@ use libcore::{
     encode::serialize,
     primitives::{self, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
-use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent, PeerId};
+use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use primitive_types::U256;
 use tokio::{
     select,
@@ -63,31 +63,14 @@ impl<'a> EventLoop<'a> {
                                 return Err(Box::from(error.to_string()))
                             }
                             if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
-                            let to_publish = match serialize(&PublishMessage::Transaction(tx.clone())) {
-                                Ok(val) => val,
-                                Err(err) => { return Err(err) },
-                            };
-                            //let _ = txpool_tx.send(tx.clone()).await;
-                            let trx = primitives::Trx {
-                                sender: tx.sender.unwrap(),
-                                recipient: tx.inner.recipient,
-                                amount: tx.inner.amount,
-                                sender_signature: tx.signature.unwrap(),
-                                // FIXME: get actual witness signature
-                                witness_signature: tx.signature.unwrap(),
-                                currency: "default".to_string()
+                            let mut blockchain = self.blockchain.lock().await;
+                            let account_chain = blockchain.get_account_chain_mut();
+                            let Some(my_row) = account_chain.get_account_row(&self.keypair.verifying_key.as_bytes().into()) else {
+                                let error = "self account row not found";
+                                tracing::error!(error);
+                                return Err(error.into())
                             };
                             Ok(())
-                            //let mut blockchain = self.blockchain.lock().await;
-                            //let ledger = blockchain.get_ledger_mut();
-                            //ledger.push_transaction(self.keypair.verifying_key.to_bytes().into(), trx);
-                            //match self.swarm.publish(&self.net, &to_publish) {
-                            //    Ok(_) => Ok(()),
-                            //    Err(err) => {
-                            //        tracing::info!("Unhandled publish error {}", err);
-                            //        Ok(())
-                            //    },
-                            //}
                         },
                     };
                     let _ = message.rsp.send(result);
@@ -106,10 +89,12 @@ impl<'a> EventLoop<'a> {
 
     pub async fn initiate_node(&mut self) -> Result<(), Box<dyn Error>> {
         self.try_wait_for_peers().await.unwrap();
-        // FIXME: If two nodes start at the same time, both would become witness of group 0
+        // FIXME: If two nodes start at the same time and initialize the blockchain,
+        // both would become witness of group 0
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
             tracing::debug!("found peers, asking for account table");
             self.get_live_account_table().await?;
+            self.check_add_self_to_account_table().await?;
         } else {
             tracing::info!("no peers found, adding self to account table");
             self.check_add_self_to_account_table().await?;
@@ -186,6 +171,8 @@ impl<'a> EventLoop<'a> {
         loop {
             select! {
                 _ = &mut sleep => {
+                    // TODO: Doing this here would be unexpected behaviour considering the name of
+                    // the function, would be better to return an error and have the caller call `check_add_self_to_account_table`
                     self.check_add_self_to_account_table().await?;
                     return Ok(())
                 }
@@ -218,6 +205,7 @@ impl<'a> EventLoop<'a> {
         let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
 
         if account_chain.has(&public_key) {
+            tracing::debug!("account chain already has public key {public_key}");
             return Ok(());
         }
 
@@ -243,7 +231,8 @@ impl<'a> EventLoop<'a> {
             };
             add_self_account_row(self.swarm, &self.net, blockchain, account_row)?;
         } else {
-            let witness_account_row = account_chain.get_witness_row(group)
+            let witness_account_row = account_chain
+                .get_witness_row(group)
                 .expect("witness not found in group {group}");
             let witness_peer_id = witness_account_row.get_libp2p_peer_id();
             tracing::info!(

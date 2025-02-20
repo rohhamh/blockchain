@@ -44,12 +44,11 @@ pub fn add_self_account_row (
     net: &str,
     mut blockchain: OwnedMutexGuard<Blockchain>,
     account_row: AccountRow,
-) -> Result<(), Box<dyn Error>> {
+) -> Result<libp2p::gossipsub::MessageId, Box<dyn Error>> {
     blockchain
         .get_account_chain_mut()
         .add(account_row.clone())?;
     tracing::debug!("adding self account row {:?}", account_row);
     let msg = PublishMessage::AccountRow(account_row);
-    _ = swarm.publish(net, &serialize(&msg).unwrap());
-    Ok(())
+    Ok(swarm.publish(net, &serialize(&msg).unwrap())?)
 }

@@ -17,7 +17,6 @@ pub async fn handle_request_response_event(
     keypair: &mut Keypair,
     event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
 ) {
-    tracing::info!("handling request_response protocol's event {:?}", event);
     if let request_response::Event::Message { peer, message } = event {
         match message {
             request_response::Message::Request {
@@ -59,7 +58,7 @@ pub async fn handle_request_response_event(
                     let our_len = blockchain.get_account_chain().accounts().len();
                     if our_len < their_account_table_rows.len() {
                         blockchain.set_account_chain(AccountChain::new(their_account_table_rows));
-                        tracing::info!("AccountChain updated according to peer {peer}");
+                        tracing::info!("AccountChain updated to that of peer {peer}");
                     } else {
                         tracing::info!("{peer} sent their account table but ours wasn't updated");
                     }
@@ -75,12 +74,16 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessage::AskForSignature(tbs) => {
                     // TODO: Probably should take verification info to return a signature
-                    _ = swarm.behaviour_mut().request_response.send_response(
+                    tracing::debug!("{peer} asked for signature for tbs");
+                    let result = swarm.behaviour_mut().request_response.send_response(
                         channel,
                         PeerToPeerMessage::AccountChainWitnessSignature(
                             keypair.signing_key.sign(tbs.as_slice()).to_vec(),
                         ),
                     );
+                    let _ = result.map_err(|_| {
+                        tracing::error!("error responding {peer} with signature");
+                    });
                 }
                 PeerToPeerMessage::AccountChainWitnessSignature(witness_signature) => {
                     tracing::info!("witness {peer} sent their signature");
@@ -140,7 +143,7 @@ pub async fn handle_request_response_event(
                 PeerToPeerMessage::SignedTrx(trx) => {
                     let mut blockchain = blockchain.lock().await;
                     let ledger = blockchain.get_ledger_mut();
-                    ledger.push_transaction(trx.sender.into(), trx);
+                    ledger.push_transaction(trx.sender, trx);
                 }
             },
             request_response::Message::Response {
@@ -156,6 +159,32 @@ pub async fn handle_request_response_event(
                         tracing::info!("AccountChain updated according to peer {peer}");
                     } else {
                         tracing::info!("{peer} sent their account table but ours wasn't updated");
+                    }
+                }
+                PeerToPeerMessage::AccountChainWitnessSignature(witness_signature) => {
+                    tracing::info!("witness {peer} sent their signature");
+                    let public_key: U256 = keypair.verifying_key.as_bytes().into();
+                    let mut blockchain = blockchain.clone().lock_owned().await;
+                    let account_table = blockchain.get_account_chain_mut();
+                    let (group, group_id) = account_table.get_next_group_and_id();
+                    // NOTE: What if group changes by the time signature arrives?
+                    // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
+                    let witness_row = account_table
+                        .get_account_row_by_group_and_group_id(group, 0)
+                        .unwrap();
+                    let account_row = AccountRow {
+                        group,
+                        id_in_group: group_id,
+                        public_key,
+                        foreign_platform_keys: vec![],
+                        witness_signature: witness_signature.as_slice().into(),
+                        witness_id: witness_row.public_key,
+                    };
+                    let add_result = add_self_account_row(swarm, net, blockchain, account_row);
+                    if let Err(e) = add_result {
+                        tracing::error!("error adding self account row: {e}");
+                    } else {
+                        tracing::info!("added self account row");
                     }
                 }
                 _ => tracing::info!("ignoring response {response:?}"),
