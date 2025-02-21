@@ -17,7 +17,7 @@ pub async fn handle_event(
     blockchain: &mut Arc<Mutex<Blockchain>>,
     event: SwarmEvent<BehaviourEvent>,
 ) {
-    tracing::debug!("Got event {:?}", event);
+    tracing::debug!("new event {:?}", event);
     match event {
         SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
             mdns::Event::Discovered(list) => {

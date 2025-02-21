@@ -69,6 +69,8 @@ impl<'a> EventLoop<'a> {
                                 tracing::error!(error);
                                 return Err(error.into())
                             };
+                            // FIXME: What if we are witness ourselves? will it call us or should
+                            // we branch it?
                             let witness = account_chain.get_witness_row(my_row.group).unwrap();
                             self
                                 .swarm

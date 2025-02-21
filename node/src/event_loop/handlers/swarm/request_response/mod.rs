@@ -129,7 +129,7 @@ pub async fn handle_request_response_event(
                                 .send_response(channel, PeerToPeerMessage::SignedTrx(trx.clone()));
                             // TODO: Might change so that the trx owner publishes it instead
                             if let Err(err) = swarm.publish(net, &tbs) {
-                                tracing::error!("error publishing trx {trx:?}, tbs {tbs:?}: {err}");
+                                tracing::error!("error publishing trx {trx:?} with tbs {tbs:?}: {err}");
                                 return;
                             }
                             let mut blockchain = blockchain.lock().await;
