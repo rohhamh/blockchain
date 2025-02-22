@@ -10,10 +10,7 @@ use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use primitive_types::U256;
 use tokio::{
     select,
-    sync::{
-        mpsc::Receiver,
-        Mutex,
-    },
+    sync::{mpsc::Receiver, Mutex},
     task::JoinHandle,
 };
 
