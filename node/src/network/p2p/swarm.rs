@@ -1,7 +1,4 @@
-use libcore::{
-    crypto::keypair::Keypair,
-    primitives::{PeerToPeerMessage, Transaction},
-};
+use libcore::{crypto::keypair::Keypair, primitives::PeerToPeerMessage};
 use libp2p::{
     autonat,
     gossipsub::{self, PublishError, ValidationMode},
@@ -17,7 +14,7 @@ use std::{
     ops::{Deref, DerefMut},
     time::Duration,
 };
-use tokio::{io, sync::mpsc::Sender};
+use tokio::io;
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -31,7 +28,6 @@ pub struct Behaviour {
 
 pub struct Swarm {
     pub behaviour: libp2p::Swarm<Behaviour>,
-    pub txpool_tx: Sender<Transaction>,
     pub keypair: Keypair,
     pub topic: String,
 }
@@ -74,11 +70,7 @@ const BOOTNODES: [(&str, &str); 1] = [(
 )];
 
 impl Swarm {
-    pub fn new(
-        topic: &str,
-        identity: Keypair,
-        txpool_tx: Sender<Transaction>,
-    ) -> Result<Self, Box<dyn Error>> {
+    pub fn new(topic: &str, identity: Keypair) -> Result<Self, Box<dyn Error>> {
         let kp = identity.into_libp2p_keypair();
         let swarm = libp2p::SwarmBuilder::with_existing_identity(kp.clone())
             .with_tokio()
@@ -170,7 +162,6 @@ impl Swarm {
 
         Ok(Swarm {
             behaviour: swarm,
-            txpool_tx,
             keypair: identity.clone(),
             topic: topic.to_string(),
         })

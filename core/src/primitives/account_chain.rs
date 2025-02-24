@@ -30,6 +30,7 @@ pub struct AccountChain {
     index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>>,
 }
 
+// TODO: Add a signature for hash of previous row for chaining
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AccountRow {
     pub group: GroupIndex,
@@ -50,6 +51,10 @@ impl AccountRow {
             ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
                 .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
         PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key))
+    }
+
+    pub fn is_witness(&self) -> bool {
+        self.id_in_group == 0
     }
 }
 

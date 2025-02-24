@@ -1,36 +1,22 @@
 use std::{error::Error, sync::Arc};
 
 use tokio::{
-    sync::{
-        mpsc::{self, Sender},
-        Mutex,
-    },
+    sync::{mpsc, Mutex},
     task::JoinHandle,
 };
 
-use crate::{common, api, cli, event_loop, network, NodeContext};
-use libcore::{
-    crypto::keypair::Keypair,
-    primitives::{Blockchain, Transaction},
-};
+use crate::{api, cli, common, event_loop, network, NodeContext};
+use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
 
 impl NodeContext {
-    fn new(
-        net: String,
-        txpool_tx: Sender<Transaction>,
-        keypair: Keypair,
-    ) -> Result<Self, Box<dyn Error>> {
+    fn new(net: String, keypair: Keypair) -> Result<Self, Box<dyn Error>> {
         let blockchain = Arc::new(Mutex::new(Blockchain::new()));
 
         Ok(Self {
             blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(
-                net.clone().as_str(),
-                keypair,
-                txpool_tx,
-            )?,
+            swarm: network::p2p::Swarm::new(net.clone().as_str(), keypair)?,
             net,
         })
     }
@@ -62,9 +48,9 @@ impl NodeContext {
 }
 
 pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
-    let (txpool_tx, _txpool_rx) = mpsc::channel::<Transaction>(32);
+    //let (txpool_tx, _txpool_rx) = mpsc::channel::<Transaction>(32);
 
-    let mut node = NodeContext::new(args.network, txpool_tx.clone(), common::get_keypair(args.data_dir)?)?;
+    let mut node = NodeContext::new(args.network, common::get_keypair(args.data_dir)?)?;
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 
@@ -73,12 +59,8 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
         .await;
 
     let api_rx = node.api_channels.1;
-    let mut evloop = event_loop::EventLoop::new(
-        &mut node.swarm,
-        node.net,
-        node.blockchain,
-        node.keypair,
-    );
+    let mut evloop =
+        event_loop::EventLoop::new(&mut node.swarm, node.net, node.blockchain, node.keypair);
     evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;

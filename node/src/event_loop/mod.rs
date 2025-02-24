@@ -49,37 +49,63 @@ impl<'a> EventLoop<'a> {
             select! {
                 event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
-                    let result: Result<(), Box<dyn Error + Send + Sync>> = match message.command {
-                        api::Command::MakeTransaction(api_trx) => {
-                            if api_trx.recipient.len() != 32 {
-                                return Err("invalid recipient address".into())
-                            }
-                            let mut tx = primitives::Transaction::new(api_trx.into(), None, None, None);
-                            if let Err(error) = tx.sign_and_set_sender(&mut self.keypair) {
-                                return Err(Box::from(error.to_string()))
-                            }
-                            if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
-                            let mut blockchain = self.blockchain.lock().await;
-                            let account_chain = blockchain.get_account_chain_mut();
-                            let Some(my_row) = account_chain.get_account_row(&self.keypair.verifying_key.as_bytes().into()) else {
-                                let error = "self account row not found";
-                                tracing::error!(error);
-                                return Err(error.into())
-                            };
-                            // FIXME: What if we are witness ourselves? will it call us or should
-                            // we branch it?
-                            let witness = account_chain.get_witness_row(my_row.group).unwrap();
-                            self
-                                .swarm
-                                .behaviour_mut()
-                                .request_response
-                                .send_request(
-                                    &witness.as_libp2p_peer_id(),
-                                    PeerToPeerMessage::TrxForSignature(tx)
-                                );
-                            Ok(())
-                        },
-                    };
+                    let result = async {
+                        match message.command {
+                            api::Command::MakeTransaction(api_trx) => {
+                                if api_trx.recipient.len() != 32 {
+                                    return Err("invalid recipient address".into())
+                                }
+                                let mut tx = primitives::Transaction::new(api_trx.into(), None, None, None, None, "default".to_string());
+                                if let Err(error) = tx.sign_and_set_sender(&mut self.keypair) {
+                                    return Err(Box::from(error.to_string()))
+                                }
+                                if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
+                                let mut blockchain = self.blockchain.lock().await;
+                                let account_chain = blockchain.get_account_chain_mut();
+                                let Some(my_row) = account_chain.get_account_row(&self.keypair.verifying_key.as_bytes().into()) else {
+                                    let error = "self account row not found";
+                                    tracing::error!(error);
+                                    return Err(error.into())
+                                };
+                                // NOTE: Temp solution until proper witness handling is added, we can't
+                                // really sign our transaction ourselves even if we are a witness
+                                if my_row.is_witness() {
+                                    tracing::debug!("signing as witness our own transaction");
+                                    let Ok(_signature) = tx.sign_as_witness(&mut self.keypair.signing_key) else {
+                                        return Err("error making witness signature".into())
+                                    };
+                                    tracing::trace!("serializing tx {tx:?}");
+                                    let serialized_tx = match serialize(&PublishMessage::Transaction(tx.clone())) {
+                                        Ok(v) => v,
+                                        Err(e) => {
+                                            tracing::error!("error serializing transaction: {e}");
+                                            return Err("error serializing transaction".into())
+                                        }
+                                    };
+                                    tracing::debug!("publishing tx {tx:?} to net {}", self.net);
+                                    if let Err(err) = self.swarm.publish(&self.net, &serialized_tx) {
+                                        tracing::error!(
+                                            "error publishing trx {tx:?} with serialization {serialized_tx:?}: {err}"
+                                        );
+                                        return Err("error publishing transaction: {e}".into())
+                                    }
+                                    blockchain.get_ledger_mut().push_transaction(tx.sender.unwrap(), tx);
+                                    return Ok(())
+                                }
+                                let witness = account_chain.get_witness_row(my_row.group).unwrap();
+                                tracing::trace!("sending tx {tx:?} to witness {witness:?}");
+                                self
+                                    .swarm
+                                    .behaviour_mut()
+                                    .request_response
+                                    .send_request(
+                                        &witness.as_libp2p_peer_id(),
+                                        PeerToPeerMessage::TrxForSignature(tx)
+                                    );
+                                Ok(())
+                            },
+                        }
+                    }.await;
                     let _ = message.rsp.send(result);
                 },
                 server_result = &mut http_server => {

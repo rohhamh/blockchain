@@ -66,6 +66,8 @@ pub async fn handle_event(
             )
             .await;
         }
-        _ => (),
+        _ => {
+            tracing::debug!("ignoring event: {event:?}")
+        },
     }
 }

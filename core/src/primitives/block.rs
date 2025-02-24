@@ -52,7 +52,7 @@ impl Block {
 
     pub fn genesis() -> Self {
         let tx = TxData::new(Version::One, 0, 0, [0; 32].into(), None);
-        let genesis_transaction = Transaction::new(tx, None, None, None);
+        let genesis_transaction = Transaction::new(tx, None, None, None, None, "default".to_owned());
         Block {
             transactions: vec![genesis_transaction],
             header: Header {

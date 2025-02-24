@@ -3,12 +3,13 @@ use std::{error::Error, hash::Hash as HashTrait};
 use crate::crypto::keypair::Keypair;
 
 use super::Hash;
-use crate::common::{serialize_vec_option, deserialize_vec_option};
+use crate::common::{deserialize_vec_option, serialize_vec_option};
 use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 
+// TODO: this doesn't seem alright
 pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
     fn get_merkle_root(&self) -> Hash {
         let mut hasher = Sha3_256::new();
@@ -62,8 +63,10 @@ impl TxData {
 pub struct Transaction {
     pub inner: TxData,
     pub hash: Option<Hash>,
-    pub signature: Option<U512>,
     pub sender: Option<U256>,
+    pub signature: Option<U512>,
+    pub witness_signature: Option<U512>,
+    pub currency: String,
 }
 
 impl VecMerkleHash for Vec<Transaction> {}
@@ -95,16 +98,33 @@ impl Transaction {
         hash: Option<Hash>,
         signature: Option<U512>,
         sender: Option<U256>,
+        witness_signature: Option<U512>,
+        currency: String,
     ) -> Self {
         Transaction {
             inner,
             hash,
             signature,
             sender,
+            witness_signature,
+            currency,
         }
     }
 
-    pub fn sign(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign(&self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+        let inner = crate::encode::serialize(&self.inner)?;
+        let signature = key.sign(&inner).to_bytes();
+        Ok(signature)
+    }
+
+    pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+        let inner = crate::encode::serialize(&self.inner)?;
+        let signature = key.sign(&inner).to_bytes();
+        self.witness_signature = Some(signature.into());
+        Ok(signature)
+    }
+
+    pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
@@ -136,6 +156,7 @@ impl Transaction {
         Ok(hash.into())
     }
 
+    // TODO: verify witnesses
     pub fn verify(&self) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());
@@ -143,9 +164,33 @@ impl Transaction {
         if self.signature.is_none() {
             return Err("No signature".into());
         }
+        self.verify_witness_signature()?;
+
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
         let signature: [u8; 64] = self.signature.unwrap().into();
         Ok(verifying_key.verify_strict(inner.as_slice(), &signature.into())?)
+    }
+
+    // FIXME: add actual verification logic
+    pub fn verify_witness_signature(&self) -> Result<(), Box<dyn Error>> {
+        self.witness_signature
+            .ok_or("no witnesses have verified the transaction".into())
+            .map(|_| ())
+    }
+}
+
+#[derive(Default, Debug, Serialize, Deserialize)]
+pub struct TrxChain {
+    pub chain: Vec<Transaction>,
+}
+
+impl TrxChain {
+    pub fn new(chain: Vec<Transaction>) -> Self {
+        Self { chain }
+    }
+
+    pub fn push(&mut self, trx: Transaction) {
+        self.chain.push(trx);
     }
 }

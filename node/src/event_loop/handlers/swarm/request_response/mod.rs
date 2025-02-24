@@ -1,7 +1,7 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{self, AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
@@ -109,32 +109,28 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessage::TrxForSignature(mut tx) => {
                     // TODO: Maybe reject if we're not witness?
+                    // And add proper verification of ledger of sender to ensure it has enough to
+                    // spend
+                    let Ok(_signature) = tx.sign_as_witness(&mut keypair.signing_key) else {
+                        tracing::error!("error signing tx {tx:?}");
+                        return;
+                    };
+                    _ = swarm
+                        .behaviour_mut()
+                        .request_response
+                        .send_response(channel, PeerToPeerMessage::SignedTrx(tx.clone()));
+                    // TODO: Might change so that the trx owner publishes it instead
                     match serialize(&PublishMessage::Transaction(tx.clone())) {
-                        Ok(tbs) => {
-                            let Ok(signature) = tx.sign(&mut keypair.signing_key) else {
-                                tracing::error!("error signing tx {tx:?}");
-                                return;
-                            };
-                            let trx = primitives::Trx {
-                                sender: tx.sender.unwrap(),
-                                recipient: tx.inner.recipient,
-                                amount: tx.inner.amount,
-                                sender_signature: tx.signature.unwrap(),
-                                witness_signature: signature.into(),
-                                currency: "default".to_string(),
-                            };
-                            _ = swarm
-                                .behaviour_mut()
-                                .request_response
-                                .send_response(channel, PeerToPeerMessage::SignedTrx(trx.clone()));
-                            // TODO: Might change so that the trx owner publishes it instead
-                            if let Err(err) = swarm.publish(net, &tbs) {
-                                tracing::error!("error publishing trx {trx:?} with tbs {tbs:?}: {err}");
+                        Ok(serialized_tx) => {
+                            if let Err(err) = swarm.publish(net, &serialized_tx) {
+                                tracing::error!(
+                                    "error publishing tx {tx:?} with serialization {serialized_tx:?}: {err}"
+                                );
                                 return;
                             }
                             let mut blockchain = blockchain.lock().await;
                             let ledger = blockchain.get_ledger_mut();
-                            ledger.push_transaction(trx.sender, trx);
+                            ledger.push_transaction(tx.sender.unwrap(), tx);
                         }
                         Err(err) => {
                             tracing::error!("error serializing trx {tx:?}: {err}");
@@ -144,7 +140,11 @@ pub async fn handle_request_response_event(
                 PeerToPeerMessage::SignedTrx(trx) => {
                     let mut blockchain = blockchain.lock().await;
                     let ledger = blockchain.get_ledger_mut();
-                    ledger.push_transaction(trx.sender, trx);
+                    if let Err(e) = trx.verify() {
+                        tracing::info!("peer {peer} gave faulty trx {trx:?}, error: {e}");
+                        return;
+                    }
+                    ledger.push_transaction(trx.sender.unwrap(), trx);
                 }
             },
             request_response::Message::Response {

@@ -13,10 +13,13 @@ pub async fn handle_publish_message(
 ) {
     match message {
         PublishMessage::Transaction(tx) => {
-            let result = tx.verify();
-            if result.is_ok() {
-                let _ = swarm.txpool_tx.send(tx).await;
+            // TODO: verify tx and add to ledger
+            if let Err(e) = tx.verify() {
+                tracing::debug!("faulty transaction from peer {peer_id}: {e}");
+                return;
             }
+            let mut bc = blockchain.lock().await;
+            bc.get_ledger_mut().push_transaction(tx.sender.unwrap(), tx);
         }
         PublishMessage::Block(block) => {
             let blockchain = &mut blockchain.lock().await;
