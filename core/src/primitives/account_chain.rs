@@ -47,12 +47,14 @@ impl AccountRow {
         self.public_key.to_big_endian(&mut witness_public_key);
         let public_key =
             crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
+        // FIXME: We shouldn't panic here
         let libp2p_public_key =
             ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
                 .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
         PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key))
     }
 
+    // TODO: This will change with the introduction of AI into the system
     pub fn is_witness(&self) -> bool {
         self.id_in_group == 0
     }
