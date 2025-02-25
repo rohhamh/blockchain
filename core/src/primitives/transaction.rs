@@ -156,7 +156,6 @@ impl Transaction {
         Ok(hash.into())
     }
 
-    // TODO: verify witnesses
     pub fn verify(&self) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());

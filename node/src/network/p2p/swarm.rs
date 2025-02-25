@@ -1,4 +1,10 @@
-use libcore::{crypto::keypair::Keypair, primitives::PeerToPeerMessage};
+use libcore::{
+    crypto::{
+        hash::{Digest, Sha3_256},
+        keypair::Keypair,
+    },
+    primitives::PeerToPeerMessage,
+};
 use libp2p::{
     autonat,
     gossipsub::{self, PublishError, ValidationMode},
@@ -9,7 +15,7 @@ use libp2p::{
 };
 use std::{
     error::Error,
-    hash::{DefaultHasher, Hash, Hasher},
+    hash::{Hash, Hasher},
     iter,
     ops::{Deref, DerefMut},
     time::Duration,
@@ -85,10 +91,10 @@ impl Swarm {
                     .validation_mode(ValidationMode::Strict)
                     .message_id_fn(|msg: &gossipsub::Message| {
                         // TODO: change hasher
-                        let mut s = DefaultHasher::new();
-                        msg.data.hash(&mut s);
-                        msg.sequence_number.hash(&mut s);
-                        gossipsub::MessageId::from(s.finish().to_string())
+                        let mut state = Sha3_256::new();
+                        msg.data.hash(&mut state);
+                        msg.sequence_number.hash(&mut state);
+                        gossipsub::MessageId::from(state.finish().to_string())
                     })
                     .duplicate_cache_time(Duration::from_secs(1))
                     .build()
