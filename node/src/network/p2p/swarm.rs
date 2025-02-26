@@ -15,7 +15,6 @@ use libp2p::{
 };
 use std::{
     error::Error,
-    hash::{Hash, Hasher},
     iter,
     ops::{Deref, DerefMut},
     time::Duration,
@@ -90,11 +89,13 @@ impl Swarm {
                     .heartbeat_interval(Duration::from_secs(10))
                     .validation_mode(ValidationMode::Strict)
                     .message_id_fn(|msg: &gossipsub::Message| {
-                        // TODO: change hasher
                         let mut state = Sha3_256::new();
-                        msg.data.hash(&mut state);
-                        msg.sequence_number.hash(&mut state);
-                        gossipsub::MessageId::from(state.finish().to_string())
+                        state.update(&msg.data);
+                        if let Some(seq) = msg.sequence_number {
+                            state.update(seq.to_be_bytes());
+                        }
+                        let hash = state.finalize();
+                        gossipsub::MessageId::from(hash.to_vec())
                     })
                     .duplicate_cache_time(Duration::from_secs(1))
                     .build()

@@ -85,28 +85,6 @@ pub async fn handle_request_response_event(
                         tracing::error!("error responding {peer} with signature");
                     });
                 }
-                PeerToPeerMessage::AccountChainWitnessSignature(witness_signature) => {
-                    tracing::info!("witness {peer} sent their signature");
-                    let public_key: U256 = keypair.verifying_key.as_bytes().into();
-                    let mut blockchain = blockchain.clone().lock_owned().await;
-                    let account_table = blockchain.get_account_chain_mut();
-                    let (group, group_id) = account_table.get_next_group_and_id();
-                    // NOTE: What if group changes by the time signature arrives?
-                    // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
-                    let witness_row = account_table
-                        .get_account_row_by_group_and_group_id(group, 0)
-                        .unwrap();
-                    let account_row = AccountRow {
-                        group,
-                        id_in_group: group_id,
-                        public_key,
-                        foreign_platform_keys: vec![],
-                        witness_signature: witness_signature.as_slice().into(),
-                        witness_id: witness_row.public_key,
-                    };
-                    _ = add_self_account_row(swarm, net, blockchain, account_row);
-                    tracing::info!("added self account row");
-                }
                 PeerToPeerMessage::TrxForSignature(mut tx) => {
                     // TODO: Maybe reject if we're not witness?
                     // And add proper verification of ledger of sender to ensure it has enough to
@@ -146,6 +124,7 @@ pub async fn handle_request_response_event(
                     }
                     ledger.push_transaction(trx.sender.unwrap(), trx);
                 }
+                PeerToPeerMessage::AccountChainWitnessSignature(_vec) => unreachable!(),
             },
             request_response::Message::Response {
                 request_id: _,

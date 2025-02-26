@@ -1,10 +1,11 @@
 use std::{error::Error, sync::Arc};
 
 use crate::{api, common::add_self_account_row, network::p2p::BehaviourEvent};
+use handlers::api_data;
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{self, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use primitive_types::U256;
@@ -49,64 +50,13 @@ impl<'a> EventLoop<'a> {
             select! {
                 event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
-                    let result = async {
-                        match message.command {
-                            api::Command::MakeTransaction(api_trx) => {
-                                if api_trx.recipient.len() != 32 {
-                                    return Err("invalid recipient address".into())
-                                }
-                                let mut tx = primitives::Transaction::new(api_trx.into(), None, None, None, None, "default".to_string());
-                                if let Err(error) = tx.sign_and_set_sender(&mut self.keypair) {
-                                    return Err(Box::from(error.to_string()))
-                                }
-                                if let Err(error) = tx.hash() { return Err(Box::from(error.to_string())) }
-                                let mut blockchain = self.blockchain.lock().await;
-                                let account_chain = blockchain.get_account_chain_mut();
-                                let Some(my_row) = account_chain.get_account_row(&self.keypair.verifying_key.as_bytes().into()) else {
-                                    let error = "self account row not found";
-                                    tracing::error!(error);
-                                    return Err(error.into())
-                                };
-                                // NOTE: Temp solution until proper witness handling is added, we can't
-                                // really sign our transaction ourselves even if we are a witness
-                                if my_row.is_witness() {
-                                    tracing::debug!("signing as witness our own transaction");
-                                    let Ok(_signature) = tx.sign_as_witness(&mut self.keypair.signing_key) else {
-                                        return Err("error making witness signature".into())
-                                    };
-                                    tracing::trace!("serializing tx {tx:?}");
-                                    let serialized_tx = match serialize(&PublishMessage::Transaction(tx.clone())) {
-                                        Ok(v) => v,
-                                        Err(e) => {
-                                            tracing::error!("error serializing transaction: {e}");
-                                            return Err("error serializing transaction".into())
-                                        }
-                                    };
-                                    tracing::debug!("publishing tx {tx:?} to net {}", self.net);
-                                    if let Err(err) = self.swarm.publish(&self.net, &serialized_tx) {
-                                        tracing::error!(
-                                            "error publishing trx {tx:?} with serialization {serialized_tx:?}: {err}"
-                                        );
-                                        return Err("error publishing transaction: {e}".into())
-                                    }
-                                    blockchain.get_ledger_mut().push_transaction(tx.sender.unwrap(), tx);
-                                    return Ok(())
-                                }
-                                let witness = account_chain.get_witness_row(my_row.group).unwrap();
-                                tracing::trace!("sending tx {tx:?} to witness {witness:?}");
-                                self
-                                    .swarm
-                                    .behaviour_mut()
-                                    .request_response
-                                    .send_request(
-                                        &witness.as_libp2p_peer_id(),
-                                        PeerToPeerMessage::TrxForSignature(tx)
-                                    );
-                                Ok(())
-                            },
-                        }
-                    }.await;
-                    let _ = message.rsp.send(result);
+                    api_data::handle_command(
+                        self.swarm,
+                        self.net.clone(),
+                        &mut self.blockchain,
+                        &mut self.keypair,
+                        message
+                    ).await
                 },
                 server_result = &mut http_server => {
                     match server_result {
@@ -127,11 +77,10 @@ impl<'a> EventLoop<'a> {
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
             tracing::debug!("found peers, asking for account table");
             self.get_live_account_table().await?;
-            self.check_add_self_to_account_table().await?;
         } else {
             tracing::info!("no peers found, adding self to account table");
-            self.check_add_self_to_account_table().await?;
         }
+        self.check_add_self_to_account_table().await?;
         Ok(())
     }
 
