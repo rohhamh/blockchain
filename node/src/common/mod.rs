@@ -22,7 +22,7 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
         let mut key_file = fs::File::create_new(key_path)?;
         tracing::info!(
             "new key generated {}",
-            keypair.verifying_key.to_bytes().encode_hex::<String>()
+            keypair.signing_key.verifying_key().to_bytes().encode_hex::<String>()
         );
         key_file.write_all(keypair.signing_key.as_bytes())?;
         return Ok(keypair);

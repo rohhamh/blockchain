@@ -143,7 +143,7 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessage::AccountChainWitnessSignature(witness_signature) => {
                     tracing::info!("witness {peer} sent their signature");
-                    let public_key: U256 = keypair.verifying_key.as_bytes().into();
+                    let public_key: U256 = keypair.signing_key.verifying_key().as_bytes().into();
                     let mut blockchain = blockchain.clone().lock_owned().await;
                     let account_table = blockchain.get_account_chain_mut();
                     let (group, group_id) = account_table.get_next_group_and_id();

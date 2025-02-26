@@ -184,7 +184,7 @@ impl<'a> EventLoop<'a> {
         // TODO: add own key to account table
         let mut blockchain = self.blockchain.clone().lock_owned().await;
         let account_chain = blockchain.get_account_chain_mut();
-        let public_key: U256 = self.keypair.verifying_key.as_bytes().into();
+        let public_key: U256 = self.keypair.signing_key.verifying_key().as_bytes().into();
 
         if account_chain.has(&public_key) {
             tracing::debug!("account chain already has public key {public_key}");

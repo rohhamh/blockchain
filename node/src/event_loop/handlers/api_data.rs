@@ -41,8 +41,8 @@ pub async fn handle_command(
                 }
                 let mut blockchain = blockchain.lock().await;
                 let account_chain = blockchain.get_account_chain_mut();
-                let Some(my_row) =
-                    account_chain.get_account_row(&keypair.verifying_key.as_bytes().into())
+                let Some(my_row) = account_chain
+                    .get_account_row(&keypair.signing_key.verifying_key().as_bytes().into())
                 else {
                     let error = "self account row not found";
                     tracing::error!(error);

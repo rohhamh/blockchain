@@ -138,7 +138,7 @@ impl Transaction {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = keypair.signing_key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
-        let verifying_key: &[u8; 32] = keypair.verifying_key.as_bytes();
+        let verifying_key: &[u8; 32] = &keypair.signing_key.verifying_key().to_bytes();
         self.sender = Some(verifying_key.into());
         Ok(signature)
     }
