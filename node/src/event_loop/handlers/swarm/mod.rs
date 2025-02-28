@@ -22,8 +22,11 @@ pub async fn handle_event(
         SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) => match mdns_event {
             mdns::Event::Discovered(list) => {
                 for (peer_id, _multiaddr) in list {
-                    swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
-                    swarm.behaviour_mut().kad.add_address(&peer_id, _multiaddr);
+                    let behaviour = swarm.behaviour_mut();
+                    behaviour.gossipsub.add_explicit_peer(&peer_id);
+                    if behaviour.kad.is_enabled() {
+                        behaviour.kad.as_mut().unwrap().add_address(&peer_id, _multiaddr);
+                    }
                 }
             }
             mdns::Event::Expired(list) => {

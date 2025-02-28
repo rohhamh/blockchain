@@ -119,7 +119,7 @@ impl<'a> EventLoop<'a> {
         if let SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) = event {
             match mdns_event {
                 mdns::Event::Discovered(list) => {
-                    tracing::debug!("list of discovered peers {list:?}");
+                    //tracing::debug!("list of discovered peers {list:?}");
                     for (peer_id, _multiaddr) in list {
                         self.swarm
                             .behaviour_mut()

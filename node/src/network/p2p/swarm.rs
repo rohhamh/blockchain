@@ -10,7 +10,7 @@ use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
     identify, kad, mdns,
     request_response::{self, ProtocolSupport},
-    swarm::NetworkBehaviour,
+    swarm::{behaviour::toggle::Toggle, NetworkBehaviour},
     PeerId, StreamProtocol,
 };
 use std::{
@@ -24,9 +24,9 @@ use tokio::io;
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
     pub gossipsub: gossipsub::Behaviour,
-    pub mdns: mdns::tokio::Behaviour,
+    pub mdns: Toggle<mdns::tokio::Behaviour>,
     pub request_response: request_response::json::Behaviour<PeerToPeerMessage, PeerToPeerMessage>,
-    pub kad: kad::Behaviour<kad::store::MemoryStore>,
+    pub kad: Toggle<kad::Behaviour<kad::store::MemoryStore>>,
     pub identify: identify::Behaviour,
     pub autonat: autonat::Behaviour,
 }
@@ -107,10 +107,10 @@ impl Swarm {
                     gossipsub_config,
                 )?;
 
-                let mdns = mdns::tokio::Behaviour::new(
-                    mdns::Config::default(),
-                    key.public().to_peer_id(),
-                )?;
+                //let mdns = mdns::tokio::Behaviour::new(
+                //    mdns::Config::default(),
+                //    key.public().to_peer_id(),
+                //)?;
 
                 let req_res_protocols = iter::once((
                     StreamProtocol::new("/net-protocol/1"),
@@ -157,9 +157,9 @@ impl Swarm {
 
                 Ok(Behaviour {
                     gossipsub,
-                    mdns,
+                    mdns: None.into(),
                     request_response: req_res,
-                    kad: k,
+                    kad: Some(k).into(),
                     identify: id,
                     autonat,
                 })
