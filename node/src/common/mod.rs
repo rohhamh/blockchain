@@ -1,9 +1,9 @@
-use hex::ToHex;
 use libcore::encode::serialize;
 use libcore::primitives::{AccountRow, Blockchain, PublishMessage};
-use tokio::sync::OwnedMutexGuard;
+use primitive_types::U256;
 use std::io::{Read, Write};
 use std::{error::Error, fs, path::Path};
+use tokio::sync::OwnedMutexGuard;
 
 use libcore::crypto::keypair::{self, Keypair};
 
@@ -22,7 +22,8 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
         let mut key_file = fs::File::create_new(key_path)?;
         tracing::info!(
             "new key generated {}",
-            keypair.signing_key.verifying_key().to_bytes().encode_hex::<String>()
+            serde_json::to_value(U256::from(keypair.signing_key.verifying_key().to_bytes()))
+                .unwrap()
         );
         key_file.write_all(keypair.signing_key.as_bytes())?;
         return Ok(keypair);
@@ -31,15 +32,16 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
     assert_eq!(key_file.metadata()?.len(), 32);
     let mut key_bytes: [u8; 32] = [0; 32];
     let _ = key_file.read_exact(&mut key_bytes);
+    let pubkey: U256 = key_bytes.into();
     tracing::info!(
-        "recovered key from {}, key: {:?}",
+        "recovered key from {}, key: {}",
         data_dir,
-        key_bytes.encode_hex::<String>()
+        serde_json::to_value(pubkey).unwrap()
     );
     Ok(Keypair::from_bytes(key_bytes))
 }
 
-pub fn add_self_account_row (
+pub fn add_self_account_row(
     swarm: &mut Swarm,
     net: &str,
     mut blockchain: OwnedMutexGuard<Blockchain>,
@@ -54,7 +56,7 @@ pub fn add_self_account_row (
     if let Err(e) = result {
         match e {
             libp2p::gossipsub::PublishError::InsufficientPeers => return Ok(()),
-            _ => return Err(e.into())
+            _ => return Err(e.into()),
         }
     }
     Ok(())

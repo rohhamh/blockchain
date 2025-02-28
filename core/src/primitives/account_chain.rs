@@ -11,7 +11,7 @@ use crate::crypto;
 
 use super::PublicKey;
 
-// TODO: Convert to struct with inner u64 or u128
+// TODO: Convert to struct with inner u64 or u128?
 type AccountChainIndex = u64;
 type GroupIndex = u64;
 type GroupIdIndex = u64;
