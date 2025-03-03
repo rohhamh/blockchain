@@ -157,14 +157,14 @@ impl Transaction {
     }
 
     // TODO: double check verification logic
-    pub fn verify(&self, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&self, sender_trx_chain: &TrxChain, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());
         }
         if self.signature.is_none() {
             return Err("No signature".into());
         }
-        self.verify_witness_signature(witness)?;
+        self.verify_witness_signature(sender_trx_chain, witness)?;
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
@@ -172,8 +172,8 @@ impl Transaction {
         Ok(verifying_key.verify_strict(inner.as_slice(), &signature.into())?)
     }
 
-    // FIXME: add actual verification logic
-    pub fn verify_witness_signature(&self, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+    // FIXME: fix verification logic
+    pub fn verify_witness_signature(&self, sender_trx_chain: &TrxChain, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
         if self.witness_signature.is_none() {
             return Err("no witnesses have verified the transaction".into())
         }
@@ -182,6 +182,9 @@ impl Transaction {
         self.witness_signature.unwrap().to_big_endian(&mut signature_bytes);
         let signature = Signature::from_bytes(&signature_bytes);
         witness.verifying_key().verify_strict(&signed_data, &signature)?;
+        if self.inner.amount > sender_trx_chain.get_balance() {
+            return Err("insufficient balance".into());
+        }
         Ok(())
     }
 }
@@ -198,5 +201,15 @@ impl TrxChain {
 
     pub fn push(&mut self, trx: Transaction) {
         self.chain.push(trx);
+    }
+
+    pub fn get_last(&self) -> Option<&Transaction> {
+        self.chain.last()
+    }
+
+    // FIXME: is i128 enough?
+    // calculate actual balance instead of summing amounts of sent transactions
+    pub fn get_balance(&self) -> i128 {
+        self.chain.iter().map(|trx| trx.inner.amount).sum()
     }
 }
