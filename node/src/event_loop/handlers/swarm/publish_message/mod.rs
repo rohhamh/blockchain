@@ -1,4 +1,7 @@
-use libcore::primitives::{Blockchain, PeerToPeerMessage, PublishMessage};
+use libcore::{
+    crypto::keypair::Keypair,
+    primitives::{Blockchain, PeerToPeerMessage, PublicKey, PublishMessage},
+};
 use libp2p::PeerId;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -9,16 +12,19 @@ pub async fn handle_publish_message(
     swarm: &mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
     message: PublishMessage,
+    keypair: &mut Keypair,
     peer_id: PeerId,
 ) {
     match message {
         PublishMessage::Transaction(tx) => {
-            // TODO: verify tx and add to ledger
-            if let Err(e) = tx.verify() {
+            let mut bc = blockchain.lock().await;
+            let account_chain = bc.get_account_chain();
+            let identity: PublicKey = keypair.signing_key.verifying_key().as_bytes().into();
+            let self_row = account_chain.get_account_row(&identity).unwrap();
+            if let Err(e) = tx.verify(account_chain.get_witness_row(self_row.group).unwrap()) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }
-            let mut bc = blockchain.lock().await;
             bc.get_ledger_mut().push_transaction(tx.sender.unwrap(), tx);
         }
         PublishMessage::Block(block) => {

@@ -54,7 +54,8 @@ pub async fn handle_event(
                     return;
                 }
             };
-            publish_message::handle_publish_message(swarm, blockchain.clone(), msg, peer_id)
+            let mut keypair = swarm.keypair.clone();
+            publish_message::handle_publish_message(swarm, blockchain.clone(), msg, &mut keypair, peer_id)
                 .await;
         }
         SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {

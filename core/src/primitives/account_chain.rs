@@ -43,15 +43,17 @@ pub struct AccountRow {
 
 impl AccountRow {
     pub fn as_libp2p_peer_id(&self) -> PeerId {
+        let public_key = self.verifying_key();
+        // FIXME: We shouldn't panic here
+        let libp2p_public_key = ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
+            .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
+        PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key))
+    }
+
+    pub fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
         let mut witness_public_key = [0; 32];
         self.public_key.to_big_endian(&mut witness_public_key);
-        let public_key =
-            crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap();
-        // FIXME: We shouldn't panic here
-        let libp2p_public_key =
-            ed25519::PublicKey::try_from_bytes(public_key.as_bytes())
-                .expect("couldn't convert libcore's VerifyingKey to libp2p's PublicKey");
-        PeerId::from_public_key(&libp2p::identity::PublicKey::from(libp2p_public_key))
+        crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap()
     }
 
     // TODO: This will change with the introduction of AI into the system
@@ -98,11 +100,10 @@ impl AccountChain {
         Ok(())
     }
 
-    pub fn get_group(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
+    pub fn get_group_tenants(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
-            if let Some(groups) = self.index_by_group.get(account_idx) {
-                return Some(groups);
-            }
+            // FIXME: this seems wrong
+            return self.index_by_group.get(account_idx)
         }
         None
     }

@@ -2,9 +2,9 @@ use std::{error::Error, hash::Hash as HashTrait};
 
 use crate::crypto::keypair::Keypair;
 
-use super::Hash;
+use super::{AccountRow, Hash};
 use crate::common::{deserialize_vec_option, serialize_vec_option};
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey, VerifyingKey};
+use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
@@ -156,14 +156,15 @@ impl Transaction {
         Ok(hash.into())
     }
 
-    pub fn verify(&self) -> Result<(), Box<dyn Error>> {
+    // TODO: double check verification logic
+    pub fn verify(&self, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());
         }
         if self.signature.is_none() {
             return Err("No signature".into());
         }
-        self.verify_witness_signature()?;
+        self.verify_witness_signature(witness)?;
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
@@ -172,10 +173,16 @@ impl Transaction {
     }
 
     // FIXME: add actual verification logic
-    pub fn verify_witness_signature(&self) -> Result<(), Box<dyn Error>> {
-        self.witness_signature
-            .ok_or("no witnesses have verified the transaction".into())
-            .map(|_| ())
+    pub fn verify_witness_signature(&self, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+        if self.witness_signature.is_none() {
+            return Err("no witnesses have verified the transaction".into())
+        }
+        let signed_data = crate::encode::serialize(&self.inner)?;
+        let mut signature_bytes = [0; 64];
+        self.witness_signature.unwrap().to_big_endian(&mut signature_bytes);
+        let signature = Signature::from_bytes(&signature_bytes);
+        witness.verifying_key().verify_strict(&signed_data, &signature)?;
+        Ok(())
     }
 }
 

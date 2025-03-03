@@ -2,5 +2,6 @@
 1. Handle NAT traversal
 2. Fix TODO and FIXME comments
 3. Add actual verification of data
-4. EVM
-5. Swap pool support
+4. persist data
+5. EVM
+6. Swap pool support

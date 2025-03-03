@@ -48,7 +48,7 @@ pub async fn handle_command(
                     tracing::error!(error);
                     return Err(error.into());
                 };
-                // NOTE: Temp solution until proper witness handling is added, we can't
+                // FIXME: Temp solution until proper witness handling is added, we can't
                 // really sign our transaction ourselves even if we are a witness
                 if my_row.is_witness() {
                     tracing::debug!("signing as witness our own transaction");

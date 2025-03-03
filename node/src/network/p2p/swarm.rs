@@ -69,6 +69,7 @@ impl IntoLibp2pKeypair for Keypair {
     }
 }
 
+// TODO: have it configurable
 const BOOTNODES: [(&str, &str); 1] = [(
     "12D3KooWFUDUf41FRVgjd1L9xP7MC4NWjzUkh8zDe5fpbN8fjo12",
     "/ip4/51.254.199.6/tcp/49868",

@@ -1,7 +1,7 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublicKey, PublishMessage},
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
@@ -117,11 +117,14 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessage::SignedTrx(trx) => {
                     let mut blockchain = blockchain.lock().await;
-                    let ledger = blockchain.get_ledger_mut();
-                    if let Err(e) = trx.verify() {
+                    let account_chain = blockchain.get_account_chain();
+                    let identity: PublicKey = keypair.signing_key.verifying_key().as_bytes().into();
+                    let self_row = account_chain.get_account_row(&identity).unwrap();
+                    if let Err(e) = trx.verify(account_chain.get_witness_row(self_row.group).unwrap()) {
                         tracing::info!("peer {peer} gave faulty trx {trx:?}, error: {e}");
                         return;
                     }
+                    let ledger = blockchain.get_ledger_mut();
                     ledger.push_transaction(trx.sender.unwrap(), trx);
                 }
                 PeerToPeerMessage::AccountChainWitnessSignature(_vec) => unreachable!(),
@@ -149,9 +152,7 @@ pub async fn handle_request_response_event(
                     let (group, group_id) = account_table.get_next_group_and_id();
                     // NOTE: What if group changes by the time signature arrives?
                     // TODO: Shouldn't peer_id of this message suffice for getting witness' id?
-                    let witness_row = account_table
-                        .get_account_row_by_group_and_group_id(group, 0)
-                        .unwrap();
+                    let witness_row = account_table.get_witness_row(group).unwrap();
                     let account_row = AccountRow {
                         group,
                         id_in_group: group_id,
