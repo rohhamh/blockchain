@@ -27,6 +27,7 @@ pub struct Args {
     #[arg(long, default_value_t = super::DEFAULT_WITH_KADEMLIA)]
     pub kademlia: bool,
 
+    /// enable mdns
     #[arg(long, default_value_t = super::DEFAULT_WITH_MDNS)]
     pub mdns: bool,
 
