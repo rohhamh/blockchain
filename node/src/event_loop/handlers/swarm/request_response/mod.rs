@@ -1,7 +1,10 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PublicKey, PublishMessage},
+    primitives::{
+        AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublicKey,
+        PublishMessage, PublishMessageKind,
+    },
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
@@ -21,38 +24,53 @@ pub async fn handle_request_response_event(
         match message {
             request_response::Message::Request {
                 request_id: _,
-                request,
+                request:
+                    PeerToPeerMessage {
+                        sender_pubkey: peer_pubkey,
+                        message,
+                    },
                 channel,
-            } => match request {
-                PeerToPeerMessage::Ok => {
-                    _ = swarm
-                        .behaviour_mut()
-                        .request_response
-                        .send_response(channel, PeerToPeerMessage::Ok);
+            } => match message {
+                PeerToPeerMessageKind::Ok => {
+                    _ = swarm.behaviour_mut().request_response.send_response(
+                        channel,
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::Ok,
+                        },
+                    );
                 }
-                PeerToPeerMessage::AccountChainSize(peer_account_table_len) => {
+                PeerToPeerMessageKind::AccountChainSize(peer_account_table_len) => {
                     let blockchain = blockchain.clone().lock_owned().await;
                     let account_table_len = blockchain.get_account_chain().accounts().len();
                     tracing::info!("peer {peer} sent their account table len: {peer_account_table_len}, ours is {account_table_len}");
                     if <usize as Into<U512>>::into(account_table_len) < peer_account_table_len {
-                        swarm
-                            .behaviour_mut()
-                            .request_response
-                            .send_request(&peer, PeerToPeerMessage::AskForAccountChain);
+                        swarm.behaviour_mut().request_response.send_request(
+                            &peer,
+                            PeerToPeerMessage {
+                                sender_pubkey: keypair.u256_pubkey(),
+                                message: PeerToPeerMessageKind::AskForAccountChain,
+                            },
+                        );
                         tracing::info!("asked for AccountChain from {peer}");
                     }
                 }
-                PeerToPeerMessage::AskForAccountChain => {
+                PeerToPeerMessageKind::AskForAccountChain => {
                     tracing::info!("{peer} is asking for AccountChain");
                     let mut blockchain = blockchain.lock().await;
                     let account_table = blockchain.get_account_chain_mut();
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
-                        PeerToPeerMessage::AccountChain(account_table.accounts().clone()),
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::AccountChain(
+                                account_table.accounts().clone(),
+                            ),
+                        },
                     );
                     tracing::info!("sent our AccountChain to {peer}");
                 }
-                PeerToPeerMessage::AccountChain(their_account_table_rows) => {
+                PeerToPeerMessageKind::AccountChain(their_account_table_rows) => {
                     tracing::info!("{peer} sent their AccountChain");
                     let mut blockchain = blockchain.lock().await;
                     let our_len = blockchain.get_account_chain().accounts().len();
@@ -63,29 +81,35 @@ pub async fn handle_request_response_event(
                         tracing::info!("{peer} sent their account table but ours wasn't updated");
                     }
                 }
-                PeerToPeerMessage::GetAccountChainSize => {
+                PeerToPeerMessageKind::GetAccountChainSize => {
                     let blockchain = blockchain.lock().await;
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
-                        PeerToPeerMessage::AccountChainSize(
-                            blockchain.get_account_chain().accounts().len().into(),
-                        ),
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::AccountChainSize(
+                                blockchain.get_account_chain().accounts().len().into(),
+                            ),
+                        },
                     );
                 }
-                PeerToPeerMessage::AskForSignature(tbs) => {
+                PeerToPeerMessageKind::AskForSignature(tbs) => {
                     // TODO: Probably should take verification info to return a signature
                     tracing::debug!("{peer} asked for signature for tbs");
                     let result = swarm.behaviour_mut().request_response.send_response(
                         channel,
-                        PeerToPeerMessage::AccountChainWitnessSignature(
-                            keypair.signing_key.sign(tbs.as_slice()).to_vec(),
-                        ),
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::AccountChainWitnessSignature(
+                                keypair.signing_key.sign(tbs.as_slice()).to_vec(),
+                            ),
+                        },
                     );
                     let _ = result.map_err(|_| {
                         tracing::error!("error responding {peer} with signature");
                     });
                 }
-                PeerToPeerMessage::TrxForSignature(mut tx) => {
+                PeerToPeerMessageKind::TrxForSignature(mut tx) => {
                     // TODO: Maybe reject if we're not witness?
                     // And add proper verification of ledger of sender to ensure it has enough to
                     // spend
@@ -93,12 +117,18 @@ pub async fn handle_request_response_event(
                         tracing::error!("error signing tx {tx:?}");
                         return;
                     };
-                    _ = swarm
-                        .behaviour_mut()
-                        .request_response
-                        .send_response(channel, PeerToPeerMessage::SignedTrx(tx.clone()));
+                    _ = swarm.behaviour_mut().request_response.send_response(
+                        channel,
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::SignedTrx(tx.clone()),
+                        },
+                    );
                     // TODO: Might change so that the trx owner publishes it instead
-                    match serialize(&PublishMessage::Transaction(tx.clone())) {
+                    match serialize(&PublishMessage {
+                        sender_pubkey: keypair.u256_pubkey(),
+                        message: PublishMessageKind::Transaction(tx.clone()),
+                    }) {
                         Ok(serialized_tx) => {
                             if let Err(err) = swarm.publish(net, &serialized_tx) {
                                 tracing::error!(
@@ -115,25 +145,33 @@ pub async fn handle_request_response_event(
                         }
                     };
                 }
-                PeerToPeerMessage::SignedTrx(trx) => {
+                PeerToPeerMessageKind::SignedTrx(trx) => {
                     let mut blockchain = blockchain.lock().await;
                     let account_chain = blockchain.get_account_chain();
-                    let identity: PublicKey = keypair.signing_key.verifying_key().as_bytes().into();
+                    let identity: PublicKey = keypair.u256_pubkey();
                     let self_row = account_chain.get_account_row(&identity).unwrap();
-                    if let Err(e) = trx.verify(account_chain.get_witness_row(self_row.group).unwrap()) {
+                    let peer_tx_chain = blockchain.get_ledger().get_transactions(peer_pubkey);
+                    if let Err(e) = trx.verify(
+                        peer_tx_chain,
+                        account_chain.get_witness_row(self_row.group).unwrap(),
+                    ) {
                         tracing::info!("peer {peer} gave faulty trx {trx:?}, error: {e}");
                         return;
                     }
                     let ledger = blockchain.get_ledger_mut();
                     ledger.push_transaction(trx.sender.unwrap(), trx);
                 }
-                PeerToPeerMessage::AccountChainWitnessSignature(_vec) => unreachable!(),
+                PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
             },
             request_response::Message::Response {
                 request_id: _,
-                response,
-            } => match response {
-                PeerToPeerMessage::AccountChain(their_account_table_rows) => {
+                response:
+                    PeerToPeerMessage {
+                        sender_pubkey: _,
+                        message,
+                    },
+            } => match message {
+                PeerToPeerMessageKind::AccountChain(their_account_table_rows) => {
                     tracing::info!("{peer} sent their AccountChain");
                     let mut blockchain = blockchain.lock().await;
                     let our_len = blockchain.get_account_chain().accounts().len();
@@ -144,7 +182,7 @@ pub async fn handle_request_response_event(
                         tracing::info!("{peer} sent their account table but ours wasn't updated");
                     }
                 }
-                PeerToPeerMessage::AccountChainWitnessSignature(witness_signature) => {
+                PeerToPeerMessageKind::AccountChainWitnessSignature(witness_signature) => {
                     tracing::info!("witness {peer} sent their signature");
                     let public_key: U256 = keypair.signing_key.verifying_key().as_bytes().into();
                     let mut blockchain = blockchain.clone().lock_owned().await;
@@ -168,7 +206,7 @@ pub async fn handle_request_response_event(
                         tracing::info!("added self account row");
                     }
                 }
-                _ => tracing::info!("ignoring response {response:?}"),
+                _ => tracing::info!("ignoring response {message:?}"),
             },
         }
     }

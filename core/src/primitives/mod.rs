@@ -22,7 +22,7 @@ pub use ledger::*;
 pub type PublicKey = U256;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub enum PublishMessage {
+pub enum PublishMessageKind {
     Block(block::Block),
     Transaction(Transaction),
     GetAccountChainSize,
@@ -31,7 +31,13 @@ pub enum PublishMessage {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub enum PeerToPeerMessage {
+pub struct PublishMessage {
+    pub sender_pubkey: PublicKey,
+    pub message: PublishMessageKind,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum PeerToPeerMessageKind {
     Ok,
     GetAccountChainSize,
     AccountChainSize(U512),
@@ -41,4 +47,10 @@ pub enum PeerToPeerMessage {
     AccountChainWitnessSignature(Vec<u8>),
     TrxForSignature(Transaction),
     SignedTrx(Transaction),
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PeerToPeerMessage {
+    pub sender_pubkey: PublicKey,
+    pub message: PeerToPeerMessageKind,
 }

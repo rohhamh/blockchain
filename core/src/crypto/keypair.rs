@@ -1,3 +1,4 @@
+use primitive_types::U256;
 use rand;
 
 use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey};
@@ -15,6 +16,10 @@ impl Keypair {
         Keypair {
             signing_key: key.clone(),
         }
+    }
+
+    pub fn u256_pubkey(&self) -> U256 {
+        self.signing_key.verifying_key().as_bytes().into()
     }
 }
 

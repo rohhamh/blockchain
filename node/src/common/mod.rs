@@ -1,5 +1,5 @@
 use libcore::encode::serialize;
-use libcore::primitives::{AccountRow, Blockchain, PublishMessage};
+use libcore::primitives::{AccountRow, Blockchain, PublishMessage, PublishMessageKind};
 use primitive_types::U256;
 use std::io::{Read, Write};
 use std::{error::Error, fs, path::Path};
@@ -51,7 +51,10 @@ pub fn add_self_account_row(
         .get_account_chain_mut()
         .add(account_row.clone())?;
     tracing::debug!("adding self account row {:?}", account_row);
-    let msg = PublishMessage::AccountRow(account_row);
+    let msg = PublishMessage {
+        sender_pubkey: account_row.public_key,
+        message: PublishMessageKind::AccountRow(account_row),
+    };
     let result = swarm.publish(net, &serialize(&msg).unwrap());
     if let Err(e) = result {
         match e {

@@ -157,14 +157,17 @@ impl Transaction {
     }
 
     // TODO: double check verification logic
-    pub fn verify(&self, sender_trx_chain: &TrxChain, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&self, sender_trx_chain: Option<&TrxChain>, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
         if self.sender.is_none() {
             return Err("No sender".into());
         }
         if self.signature.is_none() {
             return Err("No signature".into());
         }
-        self.verify_witness_signature(sender_trx_chain, witness)?;
+        if sender_trx_chain.is_none() {
+            return Err("sender's transaction chain not available".into());
+        }
+        self.verify_witness_signature(sender_trx_chain.unwrap(), witness)?;
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;

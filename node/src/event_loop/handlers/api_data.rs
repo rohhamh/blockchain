@@ -3,7 +3,7 @@ use std::sync::Arc;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{self, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{self, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage, PublishMessageKind},
 };
 use tokio::sync::Mutex;
 
@@ -56,7 +56,11 @@ pub async fn handle_command(
                         return Err("error making witness signature".into());
                     };
                     tracing::trace!("serializing tx {tx:?}");
-                    let serialized_tx = match serialize(&PublishMessage::Transaction(tx.clone())) {
+                    let msg = PublishMessage {
+                        sender_pubkey: keypair.signing_key.verifying_key().as_bytes().into(),
+                        message: PublishMessageKind::Transaction(tx.clone()),
+                    };
+                    let serialized_tx = match serialize(&msg) {
                         Ok(v) => v,
                         Err(e) => {
                             tracing::error!("error serializing transaction: {e}");
@@ -79,7 +83,10 @@ pub async fn handle_command(
                 tracing::trace!("sending tx {tx:?} to witness {witness:?}");
                 swarm.behaviour_mut().request_response.send_request(
                     &witness.as_libp2p_peer_id(),
-                    PeerToPeerMessage::TrxForSignature(tx),
+                    PeerToPeerMessage {
+                        sender_pubkey: keypair.signing_key.verifying_key().as_bytes().into(),
+                        message: PeerToPeerMessageKind::TrxForSignature(tx),
+                    },
                 );
                 Ok(())
             }

@@ -8,8 +8,8 @@ use super::{Transaction, TrxChain};
 pub struct Ledger(pub HashMap<super::PublicKey, TrxChain>);
 
 impl Ledger {
-    pub fn get_transactions(&mut self, identity: super::PublicKey) -> &mut TrxChain {
-        self.0.entry(identity).or_default()
+    pub fn get_transactions(&self, identity: super::PublicKey) -> Option<&TrxChain> {
+        self.0.get(&identity)
     }
 
     pub fn push_transaction(&mut self, identity: super::PublicKey, trx: Transaction) {

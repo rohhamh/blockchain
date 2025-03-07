@@ -1,6 +1,9 @@
 use libcore::{
     crypto::keypair::Keypair,
-    primitives::{Blockchain, PeerToPeerMessage, PublicKey, PublishMessage},
+    primitives::{
+        Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublicKey, PublishMessage,
+        PublishMessageKind,
+    },
 };
 use libp2p::PeerId;
 use std::sync::Arc;
@@ -11,23 +14,30 @@ use crate::network::p2p::Swarm;
 pub async fn handle_publish_message(
     swarm: &mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
-    message: PublishMessage,
+    PublishMessage {
+        sender_pubkey: peer_pubkey,
+        message,
+    }: PublishMessage,
     keypair: &mut Keypair,
     peer_id: PeerId,
 ) {
     match message {
-        PublishMessage::Transaction(tx) => {
+        PublishMessageKind::Transaction(tx) => {
             let mut bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain();
             let identity: PublicKey = keypair.signing_key.verifying_key().as_bytes().into();
             let self_row = account_chain.get_account_row(&identity).unwrap();
-            if let Err(e) = tx.verify(account_chain.get_witness_row(self_row.group).unwrap()) {
+            let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
+            if let Err(e) = tx.verify(
+                sender_chain,
+                account_chain.get_witness_row(self_row.group).unwrap(),
+            ) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }
             bc.get_ledger_mut().push_transaction(tx.sender.unwrap(), tx);
         }
-        PublishMessage::Block(block) => {
+        PublishMessageKind::Block(block) => {
             let blockchain = &mut blockchain.lock().await;
             let is_valid = block.verify_hash();
             tracing::info!(
@@ -67,26 +77,32 @@ pub async fn handle_publish_message(
                 }
             };
         }
-        PublishMessage::GetAccountChainSize => {
+        PublishMessageKind::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;
             let account_table_len = blockchain.get_account_chain().accounts().len();
             if let Ok(len) = TryInto::<u128>::try_into(account_table_len) {
-                swarm
-                    .behaviour_mut()
-                    .request_response
-                    .send_request(&peer_id, PeerToPeerMessage::AccountChainSize(len.into()));
+                swarm.behaviour_mut().request_response.send_request(
+                    &peer_id,
+                    PeerToPeerMessage {
+                        sender_pubkey: peer_pubkey,
+                        message: PeerToPeerMessageKind::AccountChainSize(len.into()),
+                    },
+                );
             }
         }
-        PublishMessage::AskForAccountChain => {
+        PublishMessageKind::AskForAccountChain => {
             tracing::info!("{peer_id}: AskForAccountChain");
             let blockchain = blockchain.clone().lock_owned().await;
             let account_table = blockchain.get_account_chain();
             swarm.behaviour_mut().request_response.send_request(
                 &peer_id,
-                PeerToPeerMessage::AccountChain(account_table.accounts().clone()),
+                PeerToPeerMessage {
+                    sender_pubkey: peer_pubkey,
+                    message: PeerToPeerMessageKind::AccountChain(account_table.accounts().clone()),
+                },
             );
         }
-        PublishMessage::AccountRow(account_row) => {
+        PublishMessageKind::AccountRow(account_row) => {
             tracing::info!("new account row from {peer_id}");
             let mut blockchain = blockchain.lock().await;
             let account_table = blockchain.get_account_chain_mut();

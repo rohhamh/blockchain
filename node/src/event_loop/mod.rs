@@ -5,7 +5,10 @@ use handlers::api_data;
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     encode::serialize,
-    primitives::{AccountRow, Blockchain, PeerToPeerMessage, PublishMessage},
+    primitives::{
+        AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage,
+        PublishMessageKind,
+    },
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use primitive_types::U256;
@@ -143,7 +146,11 @@ impl<'a> EventLoop<'a> {
     async fn get_live_account_table(&mut self) -> Result<(), Box<dyn Error>> {
         if let Err(err) = self.swarm.publish(
             &self.net,
-            &serialize(&PublishMessage::GetAccountChainSize).unwrap(),
+            &serialize(&PublishMessage {
+                sender_pubkey: self.keypair.u256_pubkey(),
+                message: PublishMessageKind::GetAccountChainSize,
+            })
+            .unwrap(),
         ) {
             return Err(err.into());
         };
@@ -220,10 +227,13 @@ impl<'a> EventLoop<'a> {
             tracing::info!(
                 "asking witness of group {group} with id {witness_peer_id} for their signature"
             );
-            self.swarm
-                .behaviour_mut()
-                .request_response
-                .send_request(&witness_peer_id, PeerToPeerMessage::AskForSignature(tbs));
+            self.swarm.behaviour_mut().request_response.send_request(
+                &witness_peer_id,
+                PeerToPeerMessage {
+                    sender_pubkey: self.keypair.u256_pubkey(),
+                    message: PeerToPeerMessageKind::AskForSignature(tbs),
+                },
+            );
         }
         Ok(())
     }
