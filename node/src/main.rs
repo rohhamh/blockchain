@@ -1,13 +1,13 @@
 pub mod api;
 pub mod bootstrap;
 pub mod cli;
-pub mod network;
-pub mod event_loop;
 pub mod common;
+pub mod event_loop;
+pub mod network;
 
 use bootstrap::bootstrap;
 use clap::Parser;
-use std::{error::Error, sync::Arc};
+use std::sync::Arc;
 use tokio::sync::{
     mpsc::{Receiver, Sender},
     Mutex,
@@ -26,13 +26,13 @@ struct NodeContext {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> anyhow::Result<()> {
     LogTracer::init().expect("Failed to set logger");
     let env_filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new(tracing::Level::INFO.as_str()));
     let (non_blocking_stdout, _stdout_guard) = non_blocking(std::io::stdout());
     //let formatting_layer =
-        BunyanFormattingLayer::new("blockchain".into(), non_blocking_stdout.clone());
+    BunyanFormattingLayer::new("blockchain".into(), non_blocking_stdout.clone());
     let subscriber = Registry::default()
         .with(env_filter)
         .with(JsonStorageLayer)

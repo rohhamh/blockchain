@@ -1,4 +1,4 @@
-use std::{error::Error, sync::Arc};
+use std::sync::Arc;
 
 use crate::{api, common::add_self_account_row, network::p2p::BehaviourEvent};
 use handlers::api_data;
@@ -48,7 +48,7 @@ impl<'a> EventLoop<'a> {
         mut self,
         mut api_rx: Receiver<api::types::Data>,
         mut http_server: JoinHandle<()>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         loop {
             select! {
                 event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
@@ -73,7 +73,7 @@ impl<'a> EventLoop<'a> {
         Ok(())
     }
 
-    pub async fn initiate_node(&mut self) -> Result<(), Box<dyn Error>> {
+    pub async fn initiate_node(&mut self) -> anyhow::Result<()> {
         self.try_wait_for_peers().await.unwrap();
         // FIXME: If two nodes start at the same time and initialize the blockchain,
         // both would become witness of group 0
@@ -87,7 +87,7 @@ impl<'a> EventLoop<'a> {
         Ok(())
     }
 
-    async fn try_wait_for_peers(&mut self) -> Result<(), Box<dyn Error>> {
+    async fn try_wait_for_peers(&mut self) -> anyhow::Result<()> {
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(5));
         tokio::pin!(sleep);
         tracing::info!("waiting for peers to be found");
@@ -143,7 +143,7 @@ impl<'a> EventLoop<'a> {
         }
     }
 
-    async fn get_live_account_table(&mut self) -> Result<(), Box<dyn Error>> {
+    async fn get_live_account_table(&mut self) -> anyhow::Result<()> {
         if let Err(err) = self.swarm.publish(
             &self.net,
             &serialize(&PublishMessage {
@@ -187,7 +187,7 @@ impl<'a> EventLoop<'a> {
         }
     }
 
-    async fn check_add_self_to_account_table(&mut self) -> Result<(), Box<dyn Error>> {
+    async fn check_add_self_to_account_table(&mut self) -> anyhow::Result<()> {
         // TODO: add own key to account table
         let mut blockchain = self.blockchain.clone().lock_owned().await;
         let account_chain = blockchain.get_account_chain_mut();

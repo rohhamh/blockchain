@@ -23,4 +23,13 @@ pub struct Args {
 
     #[arg(long, default_value_t = dirs::home_dir().unwrap_or(Path::new("/").to_path_buf()).join(".blockchain").to_string_lossy().to_string())]
     pub data_dir: String,
+
+    #[arg(long, default_value_t = super::DEFAULT_WITH_KADEMLIA)]
+    pub kademlia: bool,
+
+    #[arg(long, default_value_t = super::DEFAULT_WITH_MDNS)]
+    pub mdns: bool,
+
+    #[arg(long, default_values_t = super::DEFAULT_BOOTNODES.map(String::from).to_vec())]
+    pub bootnodes: Vec<String>,
 }

@@ -1,3 +1,4 @@
+use anyhow::Result;
 use libcore::{
     crypto::{
         hash::{Digest, Sha3_256},
@@ -6,18 +7,18 @@ use libcore::{
     primitives::PeerToPeerMessage,
 };
 use libp2p::{
-    autonat,
+    autonat, dcutr,
     gossipsub::{self, PublishError, ValidationMode},
     identify, kad, mdns,
-    dcutr,
+    multiaddr::Protocol,
     request_response::{self, ProtocolSupport},
     swarm::{behaviour::toggle::Toggle, NetworkBehaviour},
-    PeerId, StreamProtocol,
+    Multiaddr, StreamProtocol,
 };
 use std::{
-    error::Error,
     iter,
     ops::{Deref, DerefMut},
+    str::FromStr,
     time::Duration,
 };
 use tokio::io;
@@ -71,15 +72,17 @@ impl IntoLibp2pKeypair for Keypair {
     }
 }
 
-// TODO: have it configurable
-const BOOTNODES: [(&str, &str); 1] = [(
-    "12D3KooWFUDUf41FRVgjd1L9xP7MC4NWjzUkh8zDe5fpbN8fjo12",
-    "/ip4/51.254.199.6/tcp/49868",
-)];
+pub struct SwarmConfig<'a> {
+    pub topic: &'a str,
+    pub identity: Keypair,
+    pub mdns: bool,
+    pub kad: bool,
+    pub bootnodes: Vec<String>,
+}
 
 impl Swarm {
-    pub fn new(topic: &str, identity: Keypair) -> Result<Self, Box<dyn Error>> {
-        let kp = identity.into_libp2p_keypair();
+    pub fn new(config: SwarmConfig) -> Result<Self> {
+        let kp = config.identity.into_libp2p_keypair();
         let swarm = libp2p::SwarmBuilder::with_existing_identity(kp.clone())
             .with_tokio()
             .with_tcp(
@@ -110,10 +113,14 @@ impl Swarm {
                     gossipsub_config,
                 )?;
 
-                //let mdns = mdns::tokio::Behaviour::new(
-                //    mdns::Config::default(),
-                //    key.public().to_peer_id(),
-                //)?;
+                let mdns = if config.mdns {
+                    Some(mdns::tokio::Behaviour::new(
+                        mdns::Config::default(),
+                        key.public().to_peer_id(),
+                    )?)
+                } else {
+                    None
+                };
 
                 let req_res_protocols = iter::once((
                     StreamProtocol::new("/net-protocol/1"),
@@ -127,29 +134,42 @@ impl Swarm {
                 let peer_id = kp.public().clone().to_peer_id();
                 let mem = kad::store::MemoryStore::new(peer_id);
 
-                // TODO: Check if Kademlia works
-                let mut k: kad::Behaviour<kad::store::MemoryStore> =
-                    kad::Behaviour::new(peer_id, mem);
+                let k = if config.kad {
+                    // TODO: Check if Kademlia works
+                    let mut k: kad::Behaviour<kad::store::MemoryStore> =
+                        kad::Behaviour::new(peer_id, mem);
 
-                k.add_address(&peer_id, "/ip4/127.0.0.1".parse().unwrap());
+                    k.add_address(&peer_id, "/ip4/127.0.0.1".parse().unwrap());
 
-                if !BOOTNODES
-                    .iter()
-                    .filter(|(peer, _addr)| *peer != peer_id.to_string())
-                    .collect::<Vec<_>>()
-                    .is_empty()
-                {
-                    for (peer_id, addr) in &BOOTNODES {
-                        let parsed_peer = &peer_id.parse::<PeerId>()?;
-                        tracing::info!("adding bootnode {:?}", parsed_peer);
-                        k.add_address(&peer_id.parse()?, addr.parse()?);
+                    if !config
+                        .bootnodes
+                        .iter()
+                        .filter(|peer| **peer != peer_id.to_string())
+                        .collect::<Vec<_>>()
+                        .is_empty()
+                    {
+                        for addr in &config.bootnodes {
+                            let multi_addr = Multiaddr::from_str(addr)?;
+                            tracing::info!("adding bootnode {:?}", multi_addr);
+                            let parsed_peer = match multi_addr.iter().last() {
+                                Some(Protocol::P2p(p)) => p,
+                                Some(_) | None => {
+                                    return Err("peer id not found in multi addr".into())
+                                }
+                            };
+                            k.add_address(&parsed_peer, multi_addr);
+                            tracing::debug!("added bootnode {}", parsed_peer);
+                        }
+
+                        if let Err(e) = k.bootstrap() {
+                            tracing::error!("error bootstraping Kademlia: {e}");
+                            return Err(e.into());
+                        }
                     }
-
-                    if let Err(e) = k.bootstrap() {
-                        tracing::error!("error bootstraping Kademlia: {e}");
-                        return Err(e.into());
-                    }
-                }
+                    Some(k)
+                } else {
+                    None
+                };
 
                 let id = identify::Behaviour::new(identify::Config::new(
                     "ipfs/0.1.0".into(),
@@ -162,9 +182,9 @@ impl Swarm {
 
                 Ok(Behaviour {
                     gossipsub,
-                    mdns: None.into(),
+                    mdns: mdns.into(),
                     request_response: req_res,
-                    kad: Some(k).into(),
+                    kad: k.into(),
                     identify: id,
                     autonat,
                     dcutr,
@@ -175,12 +195,12 @@ impl Swarm {
 
         Ok(Swarm {
             behaviour: swarm,
-            keypair: identity.clone(),
-            topic: topic.to_string(),
+            keypair: config.identity.clone(),
+            topic: config.topic.to_string(),
         })
     }
 
-    pub fn subscribe_to_topic(&mut self, topic: &str) -> Result<Topic, Box<dyn std::error::Error>> {
+    pub fn subscribe_to_topic(&mut self, topic: &str) -> anyhow::Result<Topic> {
         let topic = Topic(gossipsub::IdentTopic::new(topic));
         self.behaviour_mut().gossipsub.subscribe(&topic.0)?;
         Ok(topic)
@@ -192,6 +212,7 @@ impl Swarm {
         data: &[u8],
     ) -> Result<gossipsub::MessageId, PublishError> {
         let topic = gossipsub::IdentTopic::new(topic);
+        tracing::debug!("publishing to {topic}, data: {data:?}");
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
     }
 }

@@ -1,15 +1,16 @@
+use anyhow::Result;
 use libcore::encode::serialize;
 use libcore::primitives::{AccountRow, Blockchain, PublishMessage, PublishMessageKind};
 use primitive_types::U256;
 use std::io::{Read, Write};
-use std::{error::Error, fs, path::Path};
+use std::{fs, path::Path};
 use tokio::sync::OwnedMutexGuard;
 
 use libcore::crypto::keypair::{self, Keypair};
 
 use crate::network::p2p::Swarm;
 
-pub fn get_keypair(data_dir: String) -> Result<Keypair, Box<dyn Error>> {
+pub fn get_keypair(data_dir: String) -> Result<Keypair> {
     let key_path = Path::new(&data_dir).join("account.key");
     if !Path::exists(&key_path) {
         if let Some(parent) = key_path.parent() {
@@ -46,7 +47,7 @@ pub fn add_self_account_row(
     net: &str,
     mut blockchain: OwnedMutexGuard<Blockchain>,
     account_row: AccountRow,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     blockchain
         .get_account_chain_mut()
         .add(account_row.clone())?;

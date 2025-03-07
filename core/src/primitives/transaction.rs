@@ -1,9 +1,10 @@
-use std::{error::Error, hash::Hash as HashTrait};
+use std::hash::Hash as HashTrait;
 
 use crate::crypto::keypair::Keypair;
 
 use super::{AccountRow, Hash};
 use crate::common::{deserialize_vec_option, serialize_vec_option};
+use anyhow::bail;
 use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
@@ -111,30 +112,27 @@ impl Transaction {
         }
     }
 
-    pub fn sign(&self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign(&self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         Ok(signature)
     }
 
-    pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.witness_signature = Some(signature.into());
         Ok(signature)
     }
 
-    pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
         Ok(signature)
     }
 
-    pub fn sign_and_set_sender(
-        &mut self,
-        keypair: &mut Keypair,
-    ) -> Result<[u8; 64], Box<dyn Error>> {
+    pub fn sign_and_set_sender(&mut self, keypair: &mut Keypair) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = keypair.signing_key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
@@ -143,11 +141,11 @@ impl Transaction {
         Ok(signature)
     }
 
-    fn serialize(&self) -> Result<Vec<u8>, Box<dyn Error>> {
+    fn serialize(&self) -> anyhow::Result<Vec<u8>> {
         Ok(crate::encode::serialize(&self.inner)?)
     }
 
-    pub fn hash(&mut self) -> Result<Hash, Box<dyn Error>> {
+    pub fn hash(&mut self) -> anyhow::Result<Hash> {
         let hash: [u8; 32] = Sha3_256::new()
             .chain_update(Transaction::serialize(self).unwrap())
             .finalize()
@@ -157,15 +155,19 @@ impl Transaction {
     }
 
     // TODO: double check verification logic
-    pub fn verify(&self, sender_trx_chain: Option<&TrxChain>, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+    pub fn verify(
+        &self,
+        sender_trx_chain: Option<&TrxChain>,
+        witness: &AccountRow,
+    ) -> anyhow::Result<()> {
         if self.sender.is_none() {
-            return Err("No sender".into());
+            bail!("No sender");
         }
         if self.signature.is_none() {
-            return Err("No signature".into());
+            bail!("No signature");
         }
         if sender_trx_chain.is_none() {
-            return Err("sender's transaction chain not available".into());
+            bail!("sender's transaction chain not available");
         }
         self.verify_witness_signature(sender_trx_chain.unwrap(), witness)?;
 
@@ -176,17 +178,25 @@ impl Transaction {
     }
 
     // FIXME: fix verification logic
-    pub fn verify_witness_signature(&self, sender_trx_chain: &TrxChain, witness: &AccountRow) -> Result<(), Box<dyn Error>> {
+    pub fn verify_witness_signature(
+        &self,
+        sender_trx_chain: &TrxChain,
+        witness: &AccountRow,
+    ) -> anyhow::Result<()> {
         if self.witness_signature.is_none() {
-            return Err("no witnesses have verified the transaction".into())
+            bail!("no witnesses have verified the transaction")
         }
         let signed_data = crate::encode::serialize(&self.inner)?;
         let mut signature_bytes = [0; 64];
-        self.witness_signature.unwrap().to_big_endian(&mut signature_bytes);
+        self.witness_signature
+            .unwrap()
+            .to_big_endian(&mut signature_bytes);
         let signature = Signature::from_bytes(&signature_bytes);
-        witness.verifying_key().verify_strict(&signed_data, &signature)?;
+        witness
+            .verifying_key()
+            .verify_strict(&signed_data, &signature)?;
         if self.inner.amount > sender_trx_chain.get_balance() {
-            return Err("insufficient balance".into());
+            bail!("insufficient balance");
         }
         Ok(())
     }

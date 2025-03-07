@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::error::Error;
 
+use anyhow::bail;
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +24,7 @@ impl Blockchain {
             chain: Vec::new(),
             chain_index: HashMap::new(),
             account_chain: AccountChain::new(vec![]),
-            ledger: Ledger(HashMap::new())
+            ledger: Ledger(HashMap::new()),
         };
         blockchain.push_block(Block::genesis()).unwrap();
         blockchain
@@ -42,9 +42,9 @@ impl Blockchain {
         U256::MAX / (u16::from(u8::MAX) * 200)
     }
 
-    pub fn push_block(&mut self, block: Block) -> std::result::Result<(), Box<dyn Error>> {
+    pub fn push_block(&mut self, block: Block) -> anyhow::Result<()> {
         if self.chain_index.contains_key(&block.header.hash) {
-            return Err("already exists".into());
+            bail!("already exists");
         }
         self.chain.push(block.clone());
         self.chain_index
@@ -83,7 +83,7 @@ impl Blockchain {
         &mut self,
         from_block: &Block,
         mut new_blocks: Vec<Block>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         // TODO: update index
         if let Some((idx, _)) = self.chain_index.get(&from_block.header.hash) {
             // TODO: idx + 1?
@@ -91,7 +91,7 @@ impl Blockchain {
             self.chain.append(&mut new_blocks);
             return Ok(());
         }
-        Err("from_block not found".into())
+        bail!("from_block not found")
     }
 }
 

@@ -1,27 +1,32 @@
-use std::{error::Error, sync::Arc};
+use std::sync::Arc;
 
+use anyhow::{bail, Result};
 use tokio::{
     sync::{mpsc, Mutex},
     task::JoinHandle,
 };
 
-use crate::{api, cli, common, event_loop, network, NodeContext};
+use crate::{
+    api, cli, common, event_loop,
+    network::{self, p2p::SwarmConfig},
+    NodeContext,
+};
 use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
 
 impl NodeContext {
-    fn new(net: String, keypair: Keypair) -> Result<Self, Box<dyn Error>> {
+    fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
         let blockchain = Arc::new(Mutex::new(Blockchain::new()));
 
         Ok(Self {
             blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(net.clone().as_str(), keypair)?,
-            net,
+            swarm: network::p2p::Swarm::new(config)?,
+            net: net.to_string(),
         })
     }
 
-    fn setup_swarm(&mut self, listen_address: String, port: String) -> Result<(), Box<dyn Error>> {
+    fn setup_swarm(&mut self, listen_address: String, port: String) -> anyhow::Result<()> {
         self.swarm.subscribe_to_topic(&self.net)?;
         self.swarm
             .listen_on(format!("/ip4/{}/tcp/{}", listen_address, port).parse()?)?;
@@ -47,10 +52,16 @@ impl NodeContext {
     }
 }
 
-pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
-    //let (txpool_tx, _txpool_rx) = mpsc::channel::<Transaction>(32);
-
-    let mut node = NodeContext::new(args.network, common::get_keypair(args.data_dir)?)?;
+pub async fn bootstrap(args: cli::Args) -> Result<()> {
+    let keypair = common::get_keypair(args.data_dir)?;
+    let swarm_config = SwarmConfig {
+        topic: &args.network,
+        identity: keypair.clone(),
+        mdns: args.mdns,
+        kad: args.kademlia,
+        bootnodes: args.bootnodes,
+    };
+    let mut node = NodeContext::new(&args.network, keypair, swarm_config)?;
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 
@@ -64,5 +75,5 @@ pub async fn bootstrap(args: cli::Args) -> Result<(), Box<dyn Error>> {
     evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;
-    Err("App exited".into())
+    bail!("App exited")
 }

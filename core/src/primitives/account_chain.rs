@@ -1,8 +1,6 @@
-use std::{
-    collections::{hash_map, HashMap},
-    error::Error,
-};
+use std::collections::{hash_map, HashMap};
 
+use anyhow::bail;
 use libp2p::{identity::ed25519, PeerId};
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
@@ -86,9 +84,9 @@ impl AccountChain {
         self.index_by_pubkey.contains_key(public_key)
     }
 
-    pub fn add(&mut self, account: AccountRow) -> Result<(), Box<dyn Error>> {
+    pub fn add(&mut self, account: AccountRow) -> anyhow::Result<()> {
         if self.index_by_pubkey.contains_key(&account.public_key) {
-            return Err("account table already contains key")?;
+            bail!("account table already contains key");
         }
         let len = self.accounts.len();
         self.index_by_pubkey
@@ -103,7 +101,7 @@ impl AccountChain {
     pub fn get_group_tenants(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
             // FIXME: this seems wrong
-            return self.index_by_group.get(account_idx)
+            return self.index_by_group.get(account_idx);
         }
         None
     }
