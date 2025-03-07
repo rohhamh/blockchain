@@ -141,26 +141,22 @@ impl Swarm {
 
                     k.add_address(&peer_id, "/ip4/127.0.0.1".parse().unwrap());
 
-                    if !config
-                        .bootnodes
-                        .iter()
-                        .filter(|peer| **peer != peer_id.to_string())
-                        .collect::<Vec<_>>()
-                        .is_empty()
-                    {
-                        for addr in &config.bootnodes {
-                            let multi_addr = Multiaddr::from_str(addr)?;
-                            tracing::info!("adding bootnode {:?}", multi_addr);
-                            let parsed_peer = match multi_addr.iter().last() {
-                                Some(Protocol::P2p(p)) => p,
-                                Some(_) | None => {
-                                    return Err("peer id not found in multi addr".into())
-                                }
-                            };
-                            k.add_address(&parsed_peer, multi_addr);
-                            tracing::debug!("added bootnode {}", parsed_peer);
+                    let mut has_other_peers_as_bootnode = false;
+                    for addr in &config.bootnodes {
+                        let multi_addr = Multiaddr::from_str(addr)?;
+                        tracing::info!("adding bootnode {:?}", multi_addr);
+                        let parsed_peer = match multi_addr.iter().last() {
+                            Some(Protocol::P2p(p)) => p,
+                            Some(_) | None => return Err("peer id not found in multi addr".into()),
+                        };
+                        if parsed_peer != peer_id {
+                            has_other_peers_as_bootnode = true;
                         }
+                        k.add_address(&parsed_peer, multi_addr);
+                        tracing::debug!("added bootnode {}", parsed_peer);
+                    }
 
+                    if has_other_peers_as_bootnode {
                         if let Err(e) = k.bootstrap() {
                             tracing::error!("error bootstraping Kademlia: {e}");
                             return Err(e.into());
