@@ -9,6 +9,7 @@ use libp2p::{
     autonat,
     gossipsub::{self, PublishError, ValidationMode},
     identify, kad, mdns,
+    dcutr,
     request_response::{self, ProtocolSupport},
     swarm::{behaviour::toggle::Toggle, NetworkBehaviour},
     PeerId, StreamProtocol,
@@ -29,6 +30,7 @@ pub struct Behaviour {
     pub kad: Toggle<kad::Behaviour<kad::store::MemoryStore>>,
     pub identify: identify::Behaviour,
     pub autonat: autonat::Behaviour,
+    pub dcutr: dcutr::Behaviour,
 }
 
 pub struct Swarm {
@@ -156,6 +158,8 @@ impl Swarm {
 
                 let autonat = autonat::Behaviour::new(peer_id, Default::default());
 
+                let dcutr = dcutr::Behaviour::new(peer_id);
+
                 Ok(Behaviour {
                     gossipsub,
                     mdns: None.into(),
@@ -163,6 +167,7 @@ impl Swarm {
                     kad: Some(k).into(),
                     identify: id,
                     autonat,
+                    dcutr,
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))

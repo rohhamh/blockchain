@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 libcore = { package = "core", path = "../core" }
-libp2p = { version = "0.53.2", features = ["tcp", "tls", "dns", "async-std", "noise", "yamux", "websocket", "ping", "macros", "gossipsub", "mdns", "tokio", "request-response", "json", "kad", "autonat", "identify"] }
+libp2p = { version = "0.53.2", features = ["tcp", "tls", "dns", "async-std", "noise", "yamux", "websocket", "ping", "macros", "gossipsub", "mdns", "tokio", "request-response", "json", "kad", "autonat", "identify", "dcutr"] }
 chrono = "0.4.38"
 tracing-subscriber = { version = "0.3.18", features = [
     "registry",
