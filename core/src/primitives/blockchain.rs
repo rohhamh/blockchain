@@ -14,14 +14,14 @@ pub struct Blockchain {
     ledger: Ledger,
     storage: Option<BlockchainStorage>,
 
-    #[serde(skip_serializing)]
-    chain_index: HashMap<Hash, (usize, Block)>,
+    // #[serde(skip_serializing)]
+    // chain_index: HashMap<Hash, (usize, Block)>,
 }
 
 impl Blockchain {
     pub fn new() -> Self {
         let mut blockchain = Blockchain {
-            chain_index: HashMap::new(),
+            // chain_index: HashMap::new(),
             account_chain: AccountChain::new(vec![]),
             ledger: Ledger(HashMap::new()),
             storage: None,

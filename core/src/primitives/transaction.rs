@@ -174,7 +174,11 @@ impl Transaction {
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
         let signature: [u8; 64] = self.signature.unwrap().into();
-        Ok(verifying_key.verify_strict(inner.as_slice(), &signature.into())?)
+        verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
+        if self.inner.amount > sender_trx_chain.unwrap().get_balance() {
+            bail!("insufficient sender balance");
+        };
+        Ok(())
     }
 
     // FIXME: fix verification logic
@@ -195,9 +199,6 @@ impl Transaction {
         witness
             .verifying_key()
             .verify_strict(&signed_data, &signature)?;
-        if self.inner.amount > sender_trx_chain.get_balance() {
-            bail!("insufficient balance");
-        }
         Ok(())
     }
 }

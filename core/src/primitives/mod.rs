@@ -20,7 +20,6 @@ pub type PublicKey = U256;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum PublishMessageKind {
-    Block(block::Block),
     Transaction(Transaction),
     GetAccountChainSize,
     AskForAccountChain,
