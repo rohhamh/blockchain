@@ -4,9 +4,6 @@ use serde::{Deserialize, Serialize};
 pub mod hash;
 pub use hash::*;
 
-pub mod block;
-pub use block::*;
-
 pub mod blockchain;
 pub use blockchain::*;
 
