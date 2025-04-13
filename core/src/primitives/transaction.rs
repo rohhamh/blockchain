@@ -169,7 +169,31 @@ impl Transaction {
         if sender_trx_chain.is_none() {
             bail!("sender's transaction chain not available");
         }
-        self.verify_witness_signature(sender_trx_chain.unwrap(), witness)?;
+        self.verify_witness_signature(witness)?;
+
+        let inner = crate::encode::serialize(&self.inner)?;
+        let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
+        let signature: [u8; 64] = self.signature.unwrap().into();
+        verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
+        if self.inner.amount > sender_trx_chain.unwrap().get_balance() {
+            bail!("insufficient sender balance");
+        };
+        Ok(())
+    }
+
+    pub fn verify_before_sign(
+        &self,
+        sender_trx_chain: Option<&TrxChain>,
+    ) -> anyhow::Result<()> {
+        if self.sender.is_none() {
+            bail!("No sender");
+        }
+        if self.signature.is_none() {
+            bail!("No signature");
+        }
+        if sender_trx_chain.is_none() {
+            bail!("sender's transaction chain not available");
+        }
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
@@ -184,7 +208,6 @@ impl Transaction {
     // FIXME: fix verification logic
     pub fn verify_witness_signature(
         &self,
-        sender_trx_chain: &TrxChain,
         witness: &AccountRow,
     ) -> anyhow::Result<()> {
         if self.witness_signature.is_none() {
@@ -228,11 +251,12 @@ impl TrxChain {
     /// This means that any incoming transactions that are not followed by an outgoing one will be
     /// ignored. This is done to ensure consistency.
     pub fn get_balance(&self) -> i128 {
-        let last_outgoing_trx_idx = self.chain.iter().rposition(|r| r.inner.amount > 0);
-        let last_outgoing_trx_idx = match last_outgoing_trx_idx {
-            Some(idx) => idx,
-            None => return 0,
-        };
-        self.chain[..last_outgoing_trx_idx + 1].iter().map(|r| r.inner.amount).sum()
+        // let last_outgoing_trx_idx = self.chain.iter().rposition(|r| r.inner.amount > 0);
+        // let last_outgoing_trx_idx = match last_outgoing_trx_idx {
+        //     Some(idx) => idx,
+        //     None => return 0,
+        // };
+        // self.chain[..last_outgoing_trx_idx + 1].iter().map(|r| r.inner.amount).sum()
+        self.chain.iter().map(|r| r.inner.amount).sum()
     }
 }

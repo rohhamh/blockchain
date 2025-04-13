@@ -1,32 +1,29 @@
-use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
-use super::hash::Hash;
-use super::{AccountChain, AccountRow, Ledger};
+use super::{AccountChain, AccountRow, Ledger, PublicKey, Transaction};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {
     account_chain: AccountChain,
     ledger: Ledger,
-    storage: Option<BlockchainStorage>,
-
-    // #[serde(skip_serializing)]
-    // chain_index: HashMap<Hash, (usize, Block)>,
 }
 
 impl Blockchain {
     pub fn new() -> Self {
-        let mut blockchain = Blockchain {
-            // chain_index: HashMap::new(),
+        Blockchain {
             account_chain: AccountChain::new(vec![]),
-            ledger: Ledger(HashMap::new()),
-            storage: None,
-        };
-        blockchain
+            ledger: Ledger::new(),
+        }
+    }
+
+    pub fn with_genesis_state(mut self, state: Blockchain) -> Blockchain {
+        self.account_chain = state.account_chain;
+        self.ledger = state.ledger;
+        self
     }
 
     pub fn with_storage<P: AsRef<Path>>(_storage_path: P) -> Result<Self> {
@@ -55,9 +52,6 @@ impl Blockchain {
 
     pub fn set_account_chain(&mut self, account_table: AccountChain) {
         self.account_chain = account_table;
-        if let Err(e) = self.save() {
-            eprintln!("Failed to save blockchain after updating account chain: {}", e);
-        }
     }
 
     pub fn get_ledger(&self) -> &Ledger {

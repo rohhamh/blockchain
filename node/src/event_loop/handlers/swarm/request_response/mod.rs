@@ -113,6 +113,19 @@ pub async fn handle_request_response_event(
                     // TODO: Maybe reject if we're not witness?
                     // And add proper verification of ledger of sender to ensure it has enough to
                     // spend
+
+                    let bc = blockchain.lock().await;
+                    let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
+                    if let Err(e) = tx.verify_before_sign(sender_chain) {
+                        let _ = swarm.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerMessage {
+                                sender_pubkey: keypair.u256_pubkey(),
+                                message: PeerToPeerMessageKind::Reject(e.to_string()),
+                            },
+                        );
+                        return;
+                    }
                     let Ok(_signature) = tx.sign_as_witness(&mut keypair.signing_key) else {
                         tracing::error!("error signing tx {tx:?}");
                         return;
@@ -162,6 +175,7 @@ pub async fn handle_request_response_event(
                     ledger.push_transaction(trx.sender.unwrap(), trx);
                 }
                 PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
+                PeerToPeerMessageKind::Reject(_msg) => todo!(),
             },
             request_response::Message::Response {
                 request_id: _,

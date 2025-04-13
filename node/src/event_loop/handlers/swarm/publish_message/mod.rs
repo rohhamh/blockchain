@@ -36,7 +36,7 @@ pub async fn handle_publish_message(
                 return;
             }
             let ledger = bc.get_ledger_mut();
-            ledger.push_transaction(tx.sender.unwrap(), tx);
+            ledger.push_transaction(tx.sender.unwrap(), tx.clone());
 
             // TODO: add to receiver chain too
             ledger.push_transaction(identity, tx);

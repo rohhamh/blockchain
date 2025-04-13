@@ -3,7 +3,10 @@ use std::sync::Arc;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{self, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage, PublishMessageKind},
+    primitives::{
+        self, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage,
+        PublishMessageKind,
+    },
 };
 use tokio::sync::Mutex;
 
@@ -33,6 +36,7 @@ pub async fn handle_command(
                     None,
                     "default".to_string(),
                 );
+
                 if let Err(error) = tx.sign_and_set_sender(keypair) {
                     return Err(Box::from(error.to_string()));
                 }
@@ -70,9 +74,9 @@ pub async fn handle_command(
                     tracing::debug!("publishing tx {tx:?} to net {}", net);
                     if let Err(err) = swarm.publish(&net, &serialized_tx) {
                         tracing::error!(
-                        "error publishing trx {tx:?} with serialization {serialized_tx:?}: {err}"
-                    );
-                        return Err("error publishing transaction: {e}".into());
+                            "error publishing trx {tx:?} with serialization {serialized_tx:?}: {err}"
+                        );
+                        return Err(format!("error publishing transaction: {err}").into());
                     }
                     blockchain
                         .get_ledger_mut()

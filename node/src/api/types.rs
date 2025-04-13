@@ -23,15 +23,11 @@ impl Transaction {
 
 impl From<Transaction> for TxData {
     fn from(value: Transaction) -> Self {
-        let hash = value
-            .recipient
-            .as_slice()
-            .into();
         TxData::new(
             transaction::Version::One,
             0,
             value.amount,
-            hash,
+            value.recipient.as_slice().into(),
             value.data.map(|d| d.as_bytes().to_vec()),
         )
     }

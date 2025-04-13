@@ -35,6 +35,7 @@ pub struct PublishMessage {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum PeerToPeerMessageKind {
     Ok,
+    Reject(String),
     GetAccountChainSize,
     AccountChainSize(U512),
     AskForAccountChain,

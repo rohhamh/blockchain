@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::fs;
 
 use anyhow::{bail, Result};
 use tokio::{
@@ -15,7 +16,9 @@ use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
 
 impl NodeContext {
     fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
-        let blockchain = Arc::new(Mutex::new(Blockchain::new()));
+        let blockchain = fs::read_to_string("./state.json").expect("can't read state");
+        let blockchain: Blockchain = serde_json::from_str(&blockchain).expect("unable to convert");
+        let blockchain = Arc::new(Mutex::new(blockchain));
 
         Ok(Self {
             blockchain: blockchain.clone(),
