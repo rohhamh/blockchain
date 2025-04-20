@@ -43,8 +43,8 @@ pub async fn handle_command(
                 if let Err(error) = tx.hash() {
                     return Err(Box::from(error.to_string()));
                 }
-                let mut blockchain = blockchain.lock().await;
-                let account_chain = blockchain.get_account_chain_mut();
+                let mut bc = blockchain.lock().await;
+                let account_chain = bc.get_account_chain();
                 let Some(my_row) = account_chain
                     .get_account_row(&keypair.signing_key.verifying_key().as_bytes().into())
                 else {
@@ -52,9 +52,14 @@ pub async fn handle_command(
                     tracing::error!(error);
                     return Err(error.into());
                 };
+                let witness = account_chain.get_witness_row(my_row.group).unwrap();
+                let iamwitness = my_row.is_witness();
+                let pubkey = keypair.signing_key.verifying_key().as_bytes().into();
+                let ledger = bc.get_ledger();
+                tx.verify_before_sign(ledger.get_transactions(pubkey))?;
                 // FIXME: Temp solution until proper witness handling is added, we can't
                 // really sign our transaction ourselves even if we are a witness
-                if my_row.is_witness() {
+                if iamwitness {
                     tracing::debug!("signing as witness our own transaction");
                     let Ok(_signature) = tx.sign_as_witness(&mut keypair.signing_key) else {
                         return Err("error making witness signature".into());
@@ -79,12 +84,11 @@ pub async fn handle_command(
                         return Err(format!("error publishing transaction: {err}").into());
                     }
 
-                    let ledger = blockchain.get_ledger_mut();
+                    let ledger = bc.get_ledger_mut();
                     ledger.add_transactions(tx);
 
                     return Ok(());
                 }
-                let witness = account_chain.get_witness_row(my_row.group).unwrap();
                 tracing::trace!("sending tx {tx:?} to witness {witness:?}");
                 swarm.behaviour_mut().request_response.send_request(
                     &witness.as_libp2p_peer_id(),
