@@ -4,7 +4,7 @@ use anyhow::Result;
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
-use super::{AccountChain, AccountRow, Ledger, PublicKey, Transaction};
+use super::{AccountChain, AccountRow, Ledger};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Blockchain {

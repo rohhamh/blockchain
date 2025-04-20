@@ -257,6 +257,6 @@ impl TrxChain {
         //     None => return 0,
         // };
         // self.chain[..last_outgoing_trx_idx + 1].iter().map(|r| r.inner.amount).sum()
-        self.chain.iter().map(|r| r.inner.amount).sum()
+        -self.chain.iter().map(|r| r.inner.amount).sum::<i128>()
     }
 }

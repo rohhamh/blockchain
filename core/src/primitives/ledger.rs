@@ -16,8 +16,20 @@ impl Ledger {
         self.0.get(&identity)
     }
 
-    pub fn push_transaction(&mut self, identity: super::PublicKey, trx: Transaction) {
+    fn push_transaction(&mut self, identity: super::PublicKey, trx: Transaction) {
         self.0.entry(identity).or_default().push(trx)
+    }
+
+    pub fn add_transactions(&mut self, mut trx: Transaction) {
+        let sender = trx
+            .sender
+            .expect("tried adding trx without sender to ledger");
+        let recipient = trx.inner.recipient;
+
+        self.push_transaction(sender, trx.clone());
+
+        trx.inner.amount *= -1;
+        self.push_transaction(recipient, trx);
     }
 }
 

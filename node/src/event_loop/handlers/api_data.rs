@@ -78,9 +78,10 @@ pub async fn handle_command(
                         );
                         return Err(format!("error publishing transaction: {err}").into());
                     }
-                    blockchain
-                        .get_ledger_mut()
-                        .push_transaction(tx.sender.unwrap(), tx);
+
+                    let ledger = blockchain.get_ledger_mut();
+                    ledger.add_transactions(tx);
+
                     return Ok(());
                 }
                 let witness = account_chain.get_witness_row(my_row.group).unwrap();

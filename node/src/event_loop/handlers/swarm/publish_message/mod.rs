@@ -36,10 +36,8 @@ pub async fn handle_publish_message(
                 return;
             }
             let ledger = bc.get_ledger_mut();
-            ledger.push_transaction(tx.sender.unwrap(), tx.clone());
-
-            // TODO: add to receiver chain too
-            ledger.push_transaction(identity, tx);
+            ledger.add_transactions(tx);
+            tracing::debug!("pushed transaction to ledgers");
         }
         PublishMessageKind::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;

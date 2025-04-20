@@ -151,7 +151,7 @@ pub async fn handle_request_response_event(
                             }
                             let mut blockchain = blockchain.lock().await;
                             let ledger = blockchain.get_ledger_mut();
-                            ledger.push_transaction(tx.sender.unwrap(), tx);
+                            ledger.add_transactions(tx);
                         }
                         Err(err) => {
                             tracing::error!("error serializing trx {tx:?}: {err}");
@@ -172,7 +172,7 @@ pub async fn handle_request_response_event(
                         return;
                     }
                     let ledger = blockchain.get_ledger_mut();
-                    ledger.push_transaction(trx.sender.unwrap(), trx);
+                    ledger.add_transactions(trx);
                 }
                 PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
                 PeerToPeerMessageKind::Reject(_msg) => todo!(),

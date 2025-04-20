@@ -43,6 +43,7 @@ pub async fn handle_event(
             message_id: id,
             message,
         })) => {
+            tracing::debug!("got gossipsub event {peer_id} {id} {message:?}");
             let msg = match encode::deserialize::<PublishMessage>(&message.data) {
                 Ok(val) => val,
                 Err(err) => {
@@ -59,6 +60,7 @@ pub async fn handle_event(
                 .await;
         }
         SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
+            tracing::debug!("got request_response event {request_response_event:?}");
             let topic = swarm.topic.clone();
             let mut keypair = swarm.keypair.clone();
             request_response::handle_request_response_event(

@@ -231,6 +231,8 @@ impl<'a> EventLoop<'a> {
                 &witness_peer_id,
                 PeerToPeerMessage {
                     sender_pubkey: self.keypair.u256_pubkey(),
+                    // TODO: change it into something like AskForRegistrationSignature
+                    // and add verification on the receiver
                     message: PeerToPeerMessageKind::AskForSignature(tbs),
                 },
             );
