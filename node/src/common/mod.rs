@@ -1,7 +1,12 @@
-use anyhow::Result;
+use anyhow::{bail, Result};
 use libcore::encode::serialize;
-use libcore::primitives::{AccountRow, Blockchain, PublishMessage, PublishMessageKind};
+use libcore::primitives::{
+    AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind,
+};
 use primitive_types::U256;
+use rand::distr::{Distribution, Uniform};
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use std::io::{Read, Write};
 use std::{fs, path::Path};
 use tokio::sync::OwnedMutexGuard;
@@ -64,4 +69,31 @@ pub fn add_self_account_row(
         }
     }
     Ok(())
+}
+
+// TODO: add group support
+pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> anyhow::Result<Vec<&AccountRow>> {
+    let Some(last_account) = chain.accounts().last() else {
+        bail!("empty account chain");
+    };
+
+    // TODO: support more, define a way to choose this number
+    let witness_count_to_choose = 1;
+
+    let pubkey_array = last_account.public_key.0;
+    // TODO: is `last_account.public_key.0[0]` ok?
+    let mut r = StdRng::seed_from_u64(
+        pubkey_array
+            .into_iter()
+            .fold(0u64, |acc, subarray| acc ^ subarray),
+    );
+
+    let uniform = Uniform::new_inclusive(0, last_account.id_in_group)?;
+    uniform.sample(&mut r);
+    let account_rows: Vec<&AccountRow> = (0..=witness_count_to_choose)
+        .map(|_| uniform.sample(&mut r))
+        .map(|id: u64| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
+        .collect();
+
+    Ok(account_rows)
 }

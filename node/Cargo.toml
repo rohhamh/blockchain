@@ -34,3 +34,4 @@ tracing-log = "0.2.0"
 tower-http = { version = "0.6.1", features = ["trace"] }
 tracing-appender = "0.2.3"
 anyhow = "1.0.97"
+rand = "0.9.1"

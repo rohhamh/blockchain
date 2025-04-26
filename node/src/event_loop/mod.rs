@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use crate::{api, common::add_self_account_row, network::p2p::BehaviourEvent};
+use crate::{
+    api,
+    common::{add_self_account_row, get_account_chain_next_witnesses},
+    network::p2p::BehaviourEvent,
+};
 use handlers::api_data;
 use libcore::{
     crypto::keypair::{Keypair, Signature},
@@ -171,16 +175,18 @@ impl<'a> EventLoop<'a> {
                             request_response::Event::Message { peer, message }
                         )
                     ) = event {
-                        sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
+                        sleep
+                            .as_mut()
+                            .reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
                         handlers::swarm::request_response::handle_request_response_event(
                             self.swarm,
                             &self.net,
                             self.blockchain.clone(),
                             &mut self.keypair,
-                            request_response::Event::Message{ peer, message }
+                            request_response::Event::Message { peer, message }
                         ).await;
                     } else {
-                        tracing::debug!("got irrelevant event {event:?}");
+                        tracing::debug!("got irrelevant event during initialization {event:?}");
                     }
                 }
             }
@@ -207,6 +213,7 @@ impl<'a> EventLoop<'a> {
             &public_key_u8[..],
         ]
         .concat();
+
         if group_id == 0 {
             tracing::info!("we are witness of group {group}");
             let witness_signature = self.keypair.signing_key.sign(&tbs);
@@ -220,22 +227,23 @@ impl<'a> EventLoop<'a> {
             };
             add_self_account_row(self.swarm, &self.net, blockchain, account_row)?;
         } else {
-            let witness_account_row = account_chain
-                .get_witness_row(group)
-                .expect("witness not found in group {group}");
-            let witness_peer_id = witness_account_row.as_libp2p_peer_id();
-            tracing::info!(
-                "asking witness of group {group} with id {witness_peer_id} for their signature"
-            );
-            self.swarm.behaviour_mut().request_response.send_request(
-                &witness_peer_id,
-                PeerToPeerMessage {
-                    sender_pubkey: self.keypair.u256_pubkey(),
-                    // TODO: change it into something like AskForRegistrationSignature
-                    // and add verification on the receiver
-                    message: PeerToPeerMessageKind::AskForSignature(tbs),
-                },
-            );
+            let witnesses = get_account_chain_next_witnesses(account_chain)?;
+            tracing::info!("our witnesses are {witnesses:?}");
+            witnesses.iter().for_each(|w| {
+                let witness_peer_id = w.as_libp2p_peer_id();
+                tracing::info!(
+                    "asking witness of group {group} with id {witness_peer_id} for their signature"
+                );
+                self.swarm.behaviour_mut().request_response.send_request(
+                    &witness_peer_id,
+                    PeerToPeerMessage {
+                        sender_pubkey: self.keypair.u256_pubkey(),
+                        // TODO: change it into something like AskForRegistrationSignature
+                        // and add verification on the receiver
+                        message: PeerToPeerMessageKind::AskForSignature(tbs.clone()),
+                    },
+                );
+            });
         }
         Ok(())
     }
