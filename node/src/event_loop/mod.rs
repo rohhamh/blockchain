@@ -78,7 +78,7 @@ impl<'a> EventLoop<'a> {
     }
 
     pub async fn initiate_node(&mut self) -> anyhow::Result<()> {
-        self.try_wait_for_peers().await.unwrap();
+        self.try_wait_for_peers().await?;
         // FIXME: If two nodes start at the same time and initialize the blockchain,
         // both would become witness of group 0
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
@@ -153,8 +153,7 @@ impl<'a> EventLoop<'a> {
             &serialize(&PublishMessage {
                 sender_pubkey: self.keypair.u256_pubkey(),
                 message: PublishMessageKind::GetAccountChainSize,
-            })
-            .unwrap(),
+            })?,
         ) {
             return Err(err.into());
         };

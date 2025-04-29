@@ -9,6 +9,8 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::io::{Read, Write};
 use std::{fs, path::Path};
+use std::collections::HashSet;
+use rand::prelude::IteratorRandom;
 use tokio::sync::OwnedMutexGuard;
 
 use libcore::crypto::keypair::{self, Keypair};
@@ -27,9 +29,8 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair> {
         let keypair = keypair::generate_keypair();
         let mut key_file = fs::File::create_new(key_path)?;
         tracing::info!(
-            "new key generated {}",
-            serde_json::to_value(U256::from(keypair.signing_key.verifying_key().to_bytes()))
-                .unwrap()
+"new key generated {}",
+            serde_json::to_value(U256::from(keypair.signing_key.verifying_key().to_bytes()))?
         );
         key_file.write_all(keypair.signing_key.as_bytes())?;
         return Ok(keypair);
@@ -61,18 +62,19 @@ pub fn add_self_account_row(
         sender_pubkey: account_row.public_key,
         message: PublishMessageKind::AccountRow(account_row),
     };
-    let result = swarm.publish(net, &serialize(&msg).unwrap());
+    let serialized_msg = &serialize(&msg)?;
+    let result = swarm.publish(net, serialized_msg);
     if let Err(e) = result {
-        match e {
-            libp2p::gossipsub::PublishError::InsufficientPeers => return Ok(()),
-            _ => return Err(e.into()),
+        return match e {
+            libp2p::gossipsub::PublishError::InsufficientPeers => Ok(()),
+            _ => Err(e.into()),
         }
     }
     Ok(())
 }
 
 // TODO: add group support
-pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> anyhow::Result<Vec<&AccountRow>> {
+pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> Result<Vec<&AccountRow>> {
     let Some(last_account) = chain.accounts().last() else {
         bail!("empty account chain");
     };
@@ -81,18 +83,23 @@ pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> anyhow::Result<
     let witness_count_to_choose = 1;
 
     let pubkey_array = last_account.public_key.0;
-    // TODO: is `last_account.public_key.0[0]` ok?
     let mut r = StdRng::seed_from_u64(
         pubkey_array
             .into_iter()
             .fold(0u64, |acc, subarray| acc ^ subarray),
     );
 
-    let uniform = Uniform::new_inclusive(0, last_account.id_in_group)?;
-    uniform.sample(&mut r);
+    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
     let account_rows: Vec<&AccountRow> = (0..=witness_count_to_choose)
-        .map(|_| uniform.sample(&mut r))
-        .map(|id: u64| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
+        .map(|_| {
+            let id = range.iter().choose(&mut r).unwrap().to_owned();
+            tracing::debug!("range: {:?}", range);
+            range = range.clone().into_iter().filter(|idx| *idx != id).collect();
+            id
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .map(|id| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
         .collect();
 
     Ok(account_rows)
