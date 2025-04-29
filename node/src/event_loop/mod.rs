@@ -233,6 +233,7 @@ impl<'a> EventLoop<'a> {
                 tracing::info!(
                     "asking witness of group {group} with id {witness_peer_id} for their signature"
                 );
+                // TODO: change this so accounts are added only after the first transaction 
                 self.swarm.behaviour_mut().request_response.send_request(
                     &witness_peer_id,
                     PeerToPeerMessage {
