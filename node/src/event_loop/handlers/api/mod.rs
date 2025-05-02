@@ -42,6 +42,10 @@ pub async fn handle_command(
                 let witnesses =
                     get_trx_chain_next_witnesses(bc.get_account_chain(), our_chain.unwrap())?;
                 witnesses.iter().for_each(|witness: &&AccountRow| {
+                    tracing::debug!(
+                        "peer {} was chosen as witness for this transaction",
+                        witness.public_key
+                    );
                     swarm.behaviour_mut().request_response.send_request(
                         &witness.as_libp2p_peer_id(),
                         PeerToPeerMessage {

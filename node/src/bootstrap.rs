@@ -79,12 +79,13 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     let (pool_tx, mut pool_rx) = node.tx_pool_channels;
     tokio::spawn(async move {
         loop {
+            tracing::info!("waiting for data");
             let data = pool_rx.recv().await;
             if data.is_none() {
-                println!("pool rx sender is gone");
+                tracing::error!("pool rx sender is gone");
                 return;
             }
-            println!("txpool got data!!! {data:?}");
+            tracing::info!("txpool got data!!! {data:?}");
             let tx = data.unwrap();
             tx_pool.push(tx);
         }

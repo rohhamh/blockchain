@@ -148,7 +148,7 @@ pub async fn handle_request_response_event(
                 request_id: _,
                 response:
                     PeerToPeerMessage {
-                        sender_pubkey: peer_pubkey,
+                        sender_pubkey,
                         message,
                     },
             } => match message {
@@ -191,14 +191,10 @@ pub async fn handle_request_response_event(
                     let blockchain = blockchain.lock().await;
                     let account_chain = blockchain.get_account_chain();
                     let identity: PublicKey = keypair.u256_pubkey();
-                    let self_row = account_chain.get_account_row(&identity).unwrap();
-                    let peer_tx_chain = blockchain.get_ledger().get_transactions(peer_pubkey);
-                    if let Err(e) = trx.verify(
-                        peer_tx_chain,
-                        account_chain.get_witness_row(self_row.group).unwrap(),
-                    ) {
+                    let peer_tx_chain = blockchain.get_ledger().get_transactions(identity);
+                    if let Err(e) = trx.verify(account_chain, peer_tx_chain) {
                         tracing::info!(
-                            "peer {peer} (as signer) gave faulty trx {trx:?}, error: {e}"
+                            "peer {sender_pubkey} (as signer) gave faulty trx {trx:?}, error: {e}"
                         );
                         return;
                     }

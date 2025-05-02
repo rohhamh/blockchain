@@ -1,6 +1,12 @@
+use std::collections::HashSet;
+
+use anyhow::Result;
 pub use dirs;
 use impl_serde::serialize;
+use rand::{rngs::StdRng, seq::IteratorRandom, SeedableRng};
 use serde::{Deserializer, Serializer};
+
+use crate::primitives::{AccountChain, AccountRow};
 
 pub fn serialize_vec_option<S>(
     maybe_vec: &Option<Vec<u8>>,
@@ -23,4 +29,27 @@ where
         Ok(val) => Ok(Some(val)),
         Err(err) => Err(err),
     }
+}
+
+pub fn get_next_witnesses(
+    chain: &AccountChain,
+    seed: u64,
+    witnesses: u32,
+    mut range: Vec<u64>,
+) -> Result<Vec<&AccountRow>> {
+    let mut r = StdRng::seed_from_u64(seed);
+
+    let account_rows: Vec<&AccountRow> = (0..witnesses)
+        .map(|_| {
+            let id = range.iter().choose(&mut r).unwrap().to_owned();
+            tracing::debug!("range: {:?}", range);
+            range = range.clone().into_iter().filter(|idx| *idx != id).collect();
+            id
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .map(|id| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
+        .collect();
+
+    Ok(account_rows)
 }

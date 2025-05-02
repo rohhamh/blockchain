@@ -1,8 +1,8 @@
 use std::hash::Hash as HashTrait;
 
-use crate::crypto::keypair::Keypair;
+use crate::{common::get_next_witnesses, crypto::keypair::Keypair};
 
-use super::{AccountRow, Hash};
+use super::{AccountChain, AccountRow, Hash};
 use crate::common::{deserialize_vec_option, serialize_vec_option};
 use anyhow::bail;
 use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
@@ -168,8 +168,8 @@ impl Transaction {
     // TODO: double check verification logic
     pub fn verify(
         &self,
+        account_chain: &AccountChain,
         sender_trx_chain: Option<&TrxChain>,
-        witness: &AccountRow,
     ) -> anyhow::Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
@@ -180,22 +180,38 @@ impl Transaction {
         if sender_trx_chain.is_none() {
             bail!("sender's transaction chain not available");
         }
-        self.verify_witness_signature(witness)?;
+        let sender_trx_chain = sender_trx_chain.unwrap();
+
+        let Some(last_trx) = sender_trx_chain.get_last() else {
+            bail!("empty trx chain");
+        };
+        let seed = last_trx.hash.clone().unwrap().low_u64();
+
+        let Some(last_account) = account_chain.accounts().last() else {
+            bail!("empty account chain");
+        };
+        let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+        // FIXME: account chain might change by the time this verification happens,
+        // basically it should use the account_chain up to the time transaction was created
+        let witnesses = get_next_witnesses(account_chain, seed, 1, range)?;
+        if !witnesses
+            .iter()
+            .all(|w| self.verify_witness_signature(w).is_ok())
+        {
+            bail!("invalid witness signature");
+        }
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
         let signature: [u8; 64] = self.signature.unwrap().into();
         verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
-        if self.inner.amount > sender_trx_chain.unwrap().get_balance() {
+        if self.inner.amount > sender_trx_chain.get_balance() {
             bail!("insufficient sender balance");
         };
         Ok(())
     }
 
-    pub fn verify_before_sign(
-        &self,
-        sender_trx_chain: Option<&TrxChain>,
-    ) -> anyhow::Result<()> {
+    pub fn verify_before_sign(&self, sender_trx_chain: Option<&TrxChain>) -> anyhow::Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
         }
@@ -217,10 +233,7 @@ impl Transaction {
     }
 
     // FIXME: fix verification logic
-    pub fn verify_witness_signature(
-        &self,
-        witness: &AccountRow,
-    ) -> anyhow::Result<()> {
+    pub fn verify_witness_signature(&self, witness: &AccountRow) -> anyhow::Result<()> {
         if self.witness_signature.is_none() {
             bail!("no witnesses have verified the transaction")
         }

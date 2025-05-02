@@ -1,8 +1,7 @@
 use libcore::{
     crypto::keypair::Keypair,
     primitives::{
-        Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublicKey, PublishMessage,
-        PublishMessageKind,
+        Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage, PublishMessageKind,
     },
 };
 use libp2p::PeerId;
@@ -18,20 +17,15 @@ pub async fn handle_publish_message(
         sender_pubkey: peer_pubkey,
         message,
     }: PublishMessage,
-    keypair: &mut Keypair,
+    _keypair: &mut Keypair,
     peer_id: PeerId,
 ) {
     match message {
         PublishMessageKind::Transaction(tx) => {
             let mut bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain();
-            let identity: PublicKey = keypair.signing_key.verifying_key().as_bytes().into();
-            let self_row = account_chain.get_account_row(&identity).unwrap();
             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-            if let Err(e) = tx.verify(
-                sender_chain,
-                account_chain.get_witness_row(self_row.group).unwrap(),
-            ) {
+            if let Err(e) = tx.verify(account_chain, sender_chain) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }

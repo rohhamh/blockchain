@@ -1,15 +1,12 @@
 pub mod tx_pool;
 
 use anyhow::{bail, Result};
+use libcore::common::get_next_witnesses;
 use libcore::encode::serialize;
 use libcore::primitives::{
     AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind, TrxChain,
 };
 use primitive_types::U256;
-use rand::prelude::IteratorRandom;
-use rand::rngs::StdRng;
-use rand::SeedableRng;
-use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::{fs, path::Path};
 use tokio::sync::OwnedMutexGuard;
@@ -106,27 +103,4 @@ pub fn get_trx_chain_next_witnesses<'a>(
     let seed = last_trx.hash.clone().unwrap().low_u64();
 
     get_next_witnesses(account_chain, seed, 1, range)
-}
-
-fn get_next_witnesses(
-    chain: &AccountChain,
-    seed: u64,
-    witnesses: u32,
-    mut range: Vec<u64>,
-) -> Result<Vec<&AccountRow>> {
-    let mut r = StdRng::seed_from_u64(seed);
-
-    let account_rows: Vec<&AccountRow> = (0..=witnesses)
-        .map(|_| {
-            let id = range.iter().choose(&mut r).unwrap().to_owned();
-            tracing::debug!("range: {:?}", range);
-            range = range.clone().into_iter().filter(|idx| *idx != id).collect();
-            id
-        })
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .map(|id| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
-        .collect();
-
-    Ok(account_rows)
 }

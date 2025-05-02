@@ -154,6 +154,7 @@ impl AccountChain {
         Some(&self.accounts[idx])
     }
 
+    // TODO: rm
     pub fn get_witness_row(&self, group: GroupIndex) -> Option<&AccountRow> {
         let group = self.index_by_group.get(&group)?;
         let idx: usize = group[<usize>::try_from(0).unwrap()]
