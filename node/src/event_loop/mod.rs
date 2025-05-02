@@ -87,7 +87,7 @@ impl<'a> EventLoop<'a> {
         } else {
             tracing::info!("no peers found, adding self to account table");
         }
-        self.check_add_self_to_account_table().await?;
+        // self.check_add_self_to_account_table().await?;
         Ok(())
     }
 
@@ -165,7 +165,7 @@ impl<'a> EventLoop<'a> {
                 _ = &mut sleep => {
                     // TODO: Doing this here would be unexpected behaviour considering the name of
                     // the function, would be better to return an error and have the caller call `check_add_self_to_account_table`
-                    self.check_add_self_to_account_table().await?;
+                    // self.check_add_self_to_account_table().await?;
                     return Ok(())
                 }
                 event = self.swarm.select_next_some() => {
@@ -234,6 +234,7 @@ impl<'a> EventLoop<'a> {
                     "asking witness of group {group} with id {witness_peer_id} for their signature"
                 );
                 // TODO: change this so accounts are added only after the first transaction 
+                // FIXME: this is buggy in a for loop different validators
                 self.swarm.behaviour_mut().request_response.send_request(
                     &witness_peer_id,
                     PeerToPeerMessage {

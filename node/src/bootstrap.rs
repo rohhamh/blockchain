@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::fs;
+use std::sync::Arc;
 
 use anyhow::{bail, Result};
 use tokio::{
@@ -32,7 +32,7 @@ impl NodeContext {
     fn setup_swarm(&mut self, listen_address: String, port: String) -> anyhow::Result<()> {
         self.swarm.subscribe_to_topic(&self.net)?;
         self.swarm
-            .listen_on(format!("/ip4/{}/tcp/{}", listen_address, port).parse()?)?;
+            .listen_on(format!("/ip4/{listen_address}/tcp/{port}").parse()?)?;
         Ok(())
     }
 
@@ -41,11 +41,11 @@ impl NodeContext {
         http_listen_address: String,
         http_listen_port: String,
     ) -> JoinHandle<()> {
-        let endpoint = format!("{}:{}", http_listen_address, http_listen_port);
+        let endpoint = format!("{http_listen_address}:{http_listen_port}");
         let listener = tokio::net::TcpListener::bind(endpoint.clone())
             .await
             .expect("http-server failed to bind to given host and port");
-        tracing::info!("HTTP server listening on {}", endpoint);
+        tracing::info!("HTTP server listening on {endpoint}");
 
         tokio::spawn(api::http::start(
             listener,

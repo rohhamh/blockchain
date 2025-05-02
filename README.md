@@ -1,6 +1,10 @@
 ## Roadmap
 1. Choosing validators
+> must be randomly chosen and should be unique, the previous row must seed the random function
 2. add account only after first transaction
+> hold a self-transactions pool in memory, find witnesses and send signing request to each of them
+> on response check the pool to find the target trx, and add the signature to it
+> when verification passes for a trx, publish it
 3. Test and verify NAT traversal
 4. Consensus of trxs
 5. Fix TODO and FIXME comments
