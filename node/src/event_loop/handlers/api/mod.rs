@@ -5,7 +5,6 @@ use libcore::{
     crypto::keypair::Keypair,
     primitives::{
         self, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, Transaction,
-        TrxChain,
     },
 };
 use tokio::sync::{mpsc::Sender, Mutex};

@@ -1,15 +1,14 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
-    encode::serialize,
     primitives::{
         AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublicKey,
-        PublishMessage, PublishMessageKind,
+        Transaction,
     },
 };
 use libp2p::request_response;
 use primitive_types::{U256, U512};
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc::Sender, Mutex};
 
 use crate::{common::add_self_account_row, network::p2p::Swarm};
 
@@ -18,6 +17,7 @@ pub async fn handle_request_response_event(
     net: &str,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
+    tx_pool: Sender<Transaction>,
     event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
 ) {
     if let request_response::Event::Message { peer, message } = event {
@@ -137,42 +137,9 @@ pub async fn handle_request_response_event(
                             message: PeerToPeerMessageKind::SignedTrx(tx.clone()),
                         },
                     );
-                    // TODO: Might change so that the trx owner publishes it instead
-                    match serialize(&PublishMessage {
-                        sender_pubkey: keypair.u256_pubkey(),
-                        message: PublishMessageKind::Transaction(tx.clone()),
-                    }) {
-                        Ok(serialized_tx) => {
-                            if let Err(err) = swarm.publish(net, &serialized_tx) {
-                                tracing::error!(
-                                    "error publishing tx {tx:?} with serialization {serialized_tx:?}: {err}"
-                                );
-                                return;
-                            }
-                            let mut blockchain = blockchain.lock().await;
-                            let ledger = blockchain.get_ledger_mut();
-                            ledger.add_transactions(tx);
-                        }
-                        Err(err) => {
-                            tracing::error!("error serializing trx {tx:?}: {err}");
-                        }
-                    };
                 }
-                PeerToPeerMessageKind::SignedTrx(trx) => {
-                    let mut blockchain = blockchain.lock().await;
-                    let account_chain = blockchain.get_account_chain();
-                    let identity: PublicKey = keypair.u256_pubkey();
-                    let self_row = account_chain.get_account_row(&identity).unwrap();
-                    let peer_tx_chain = blockchain.get_ledger().get_transactions(peer_pubkey);
-                    if let Err(e) = trx.verify(
-                        peer_tx_chain,
-                        account_chain.get_witness_row(self_row.group).unwrap(),
-                    ) {
-                        tracing::info!("peer {peer} gave faulty trx {trx:?}, error: {e}");
-                        return;
-                    }
-                    let ledger = blockchain.get_ledger_mut();
-                    ledger.add_transactions(trx);
+                PeerToPeerMessageKind::SignedTrx(_trx) => {
+                    unreachable!("expected signed trx to always as response")
                 }
                 PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
                 PeerToPeerMessageKind::Reject(_msg) => todo!(),
@@ -181,7 +148,7 @@ pub async fn handle_request_response_event(
                 request_id: _,
                 response:
                     PeerToPeerMessage {
-                        sender_pubkey: _,
+                        sender_pubkey: peer_pubkey,
                         message,
                     },
             } => match message {
@@ -219,6 +186,27 @@ pub async fn handle_request_response_event(
                     } else {
                         tracing::info!("added self account row");
                     }
+                }
+                PeerToPeerMessageKind::SignedTrx(trx) => {
+                    let blockchain = blockchain.lock().await;
+                    let account_chain = blockchain.get_account_chain();
+                    let identity: PublicKey = keypair.u256_pubkey();
+                    let self_row = account_chain.get_account_row(&identity).unwrap();
+                    let peer_tx_chain = blockchain.get_ledger().get_transactions(peer_pubkey);
+                    if let Err(e) = trx.verify(
+                        peer_tx_chain,
+                        account_chain.get_witness_row(self_row.group).unwrap(),
+                    ) {
+                        tracing::info!(
+                            "peer {peer} (as signer) gave faulty trx {trx:?}, error: {e}"
+                        );
+                        return;
+                    }
+                    if let Err(e) = tx_pool.send(trx).await {
+                        tracing::error!("error sending trx to tx_pool: {e}");
+                        return;
+                    }
+                    tracing::debug!("sent trx to tx_pool");
                 }
                 _ => tracing::info!("ignoring response {message:?}"),
             },

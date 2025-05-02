@@ -208,7 +208,6 @@ impl Swarm {
         data: &[u8],
     ) -> Result<gossipsub::MessageId, PublishError> {
         let topic = gossipsub::IdentTopic::new(topic);
-        tracing::debug!("publishing to {topic}, data: {data:?}");
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
     }
 }

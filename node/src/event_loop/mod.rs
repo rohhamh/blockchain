@@ -1,21 +1,18 @@
 use std::sync::Arc;
 
-use crate::{
-    api,
-    network::p2p::BehaviourEvent,
-};
+use crate::{api, network::p2p::BehaviourEvent};
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{
-        Blockchain, PublishMessage,
-        PublishMessageKind, Transaction,
-    },
+    primitives::{Blockchain, PublishMessage, PublishMessageKind, Transaction},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use tokio::{
     select,
-    sync::{mpsc::{Receiver, Sender}, Mutex},
+    sync::{
+        mpsc::{Receiver, Sender},
+        Mutex,
+    },
     task::JoinHandle,
 };
 
@@ -55,7 +52,12 @@ impl<'a> EventLoop<'a> {
     ) -> anyhow::Result<()> {
         loop {
             select! {
-                event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
+                event = self.swarm.select_next_some() => handlers::swarm::handle_event(
+                    self.swarm,
+                    &mut self.blockchain,
+                    event,
+                    self.tx_pool_sender.clone()
+                ).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
                     handlers::api::handle_command(
                         self.swarm,
@@ -183,6 +185,7 @@ impl<'a> EventLoop<'a> {
                             &self.net,
                             self.blockchain.clone(),
                             &mut self.keypair,
+                            self.tx_pool_sender.clone(),
                             request_response::Event::Message { peer, message }
                         ).await;
                     } else {

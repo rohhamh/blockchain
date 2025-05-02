@@ -14,10 +14,7 @@ use crate::{
     network::{self, p2p::SwarmConfig},
     NodeContext,
 };
-use libcore::{
-    crypto::keypair::Keypair,
-    primitives::{Blockchain, Transaction},
-};
+use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
 
 impl NodeContext {
     fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
@@ -29,6 +26,7 @@ impl NodeContext {
             blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
+            tx_pool_channels: mpsc::channel(32),
             swarm: network::p2p::Swarm::new(config)?,
             net: net.to_string(),
         })
@@ -78,7 +76,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         .await;
 
     let mut tx_pool = TxPool::new();
-    let (pool_tx, mut pool_rx) = mpsc::channel::<Transaction>(32);
+    let (pool_tx, mut pool_rx) = node.tx_pool_channels;
     tokio::spawn(async move {
         loop {
             let data = pool_rx.recv().await;
@@ -88,7 +86,6 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
             }
             println!("txpool got data!!! {data:?}");
             let tx = data.unwrap();
-            tx_pool.get(tx.hash.clone().unwrap());
             tx_pool.push(tx);
         }
     });

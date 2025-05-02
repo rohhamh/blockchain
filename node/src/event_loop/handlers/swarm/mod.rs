@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use libcore::{
     encode,
-    primitives::{Blockchain, PublishMessage},
+    primitives::{Blockchain, PublishMessage, Transaction},
 };
 use libp2p::{gossipsub, mdns, swarm::SwarmEvent};
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc::Sender, Mutex};
 
 use crate::network::p2p::{BehaviourEvent, Swarm};
 
@@ -16,6 +16,7 @@ pub async fn handle_event(
     swarm: &mut Swarm,
     blockchain: &mut Arc<Mutex<Blockchain>>,
     event: SwarmEvent<BehaviourEvent>,
+    tx_pool: Sender<Transaction>,
 ) {
     tracing::debug!("new event {:?}", event);
     match event {
@@ -25,7 +26,11 @@ pub async fn handle_event(
                     let behaviour = swarm.behaviour_mut();
                     behaviour.gossipsub.add_explicit_peer(&peer_id);
                     if behaviour.kad.is_enabled() {
-                        behaviour.kad.as_mut().unwrap().add_address(&peer_id, _multiaddr);
+                        behaviour
+                            .kad
+                            .as_mut()
+                            .unwrap()
+                            .add_address(&peer_id, _multiaddr);
                     }
                 }
             }
@@ -56,8 +61,14 @@ pub async fn handle_event(
                 }
             };
             let mut keypair = swarm.keypair.clone();
-            publish_message::handle_publish_message(swarm, blockchain.clone(), msg, &mut keypair, peer_id)
-                .await;
+            publish_message::handle_publish_message(
+                swarm,
+                blockchain.clone(),
+                msg,
+                &mut keypair,
+                peer_id,
+            )
+            .await;
         }
         SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
             tracing::debug!("got request_response event {request_response_event:?}");
@@ -68,12 +79,13 @@ pub async fn handle_event(
                 &topic,
                 blockchain.clone(),
                 &mut keypair,
+                tx_pool.clone(),
                 request_response_event,
             )
             .await;
         }
         _ => {
             tracing::debug!("ignoring event: {event:?}")
-        },
+        }
     }
 }
