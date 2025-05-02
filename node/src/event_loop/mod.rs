@@ -2,20 +2,18 @@ use std::sync::Arc;
 
 use crate::{
     api,
-    common::{add_self_account_row, get_account_chain_next_witnesses},
     network::p2p::BehaviourEvent,
 };
 use handlers::api_data;
 use libcore::{
-    crypto::keypair::{Keypair, Signature},
+    crypto::keypair::Keypair,
     encode::serialize,
     primitives::{
-        AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublishMessage,
+        Blockchain, PublishMessage,
         PublishMessageKind,
     },
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
-use primitive_types::U256;
 use tokio::{
     select,
     sync::{mpsc::Receiver, Mutex},
@@ -190,62 +188,5 @@ impl<'a> EventLoop<'a> {
                 }
             }
         }
-    }
-
-    async fn check_add_self_to_account_table(&mut self) -> anyhow::Result<()> {
-        // TODO: add own key to account table
-        let mut blockchain = self.blockchain.clone().lock_owned().await;
-        let account_chain = blockchain.get_account_chain_mut();
-        let public_key: U256 = self.keypair.signing_key.verifying_key().as_bytes().into();
-
-        if account_chain.has(&public_key) {
-            tracing::debug!("account chain already has public key {public_key}");
-            return Ok(());
-        }
-
-        let (group, group_id) = account_chain.get_next_group_and_id();
-        let mut public_key_u8 = [0; 32];
-        public_key.to_big_endian(&mut public_key_u8);
-        let tbs = [
-            &group.to_be_bytes()[..],
-            &group_id.to_be_bytes()[..],
-            &public_key_u8[..],
-        ]
-        .concat();
-
-        if group_id == 0 {
-            tracing::info!("we are witness of group {group}");
-            let witness_signature = self.keypair.signing_key.sign(&tbs);
-            let account_row = AccountRow {
-                group,
-                id_in_group: group_id,
-                public_key,
-                foreign_platform_keys: vec![],
-                witness_signature: witness_signature.to_bytes().into(),
-                witness_id: public_key,
-            };
-            add_self_account_row(self.swarm, &self.net, blockchain, account_row)?;
-        } else {
-            let witnesses = get_account_chain_next_witnesses(account_chain)?;
-            tracing::info!("our witnesses are {witnesses:?}");
-            witnesses.iter().for_each(|w| {
-                let witness_peer_id = w.as_libp2p_peer_id();
-                tracing::info!(
-                    "asking witness of group {group} with id {witness_peer_id} for their signature"
-                );
-                // TODO: change this so accounts are added only after the first transaction 
-                // FIXME: this is buggy in a for loop different validators
-                self.swarm.behaviour_mut().request_response.send_request(
-                    &witness_peer_id,
-                    PeerToPeerMessage {
-                        sender_pubkey: self.keypair.u256_pubkey(),
-                        // TODO: change it into something like AskForRegistrationSignature
-                        // and add verification on the receiver
-                        message: PeerToPeerMessageKind::AskForSignature(tbs.clone()),
-                    },
-                );
-            });
-        }
-        Ok(())
     }
 }

@@ -4,9 +4,8 @@ use libcore::primitives::{
     AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind,
 };
 use primitive_types::U256;
-use rand::distr::{Distribution, Uniform};
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::SeedableRng;
 use std::io::{Read, Write};
 use std::{fs, path::Path};
 use std::collections::HashSet;
