@@ -4,7 +4,6 @@ use crate::{
     api,
     network::p2p::BehaviourEvent,
 };
-use handlers::api_data;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
@@ -55,7 +54,7 @@ impl<'a> EventLoop<'a> {
             select! {
                 event = self.swarm.select_next_some() => handlers::swarm::handle_event(self.swarm, &mut self.blockchain, event).await,
                 msg = api_rx.recv() => if let Some(message) = msg {
-                    api_data::handle_command(
+                    handlers::api::handle_command(
                         self.swarm,
                         self.net.clone(),
                         &mut self.blockchain,

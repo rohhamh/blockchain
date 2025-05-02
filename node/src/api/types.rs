@@ -1,6 +1,6 @@
+use anyhow::Result;
 use libcore::primitives::transaction::{self, TxData};
 use libp2p::futures::channel::oneshot;
-use std::error::Error;
 
 #[derive(Debug)]
 pub struct Transaction {
@@ -36,7 +36,7 @@ impl From<Transaction> for TxData {
 #[derive(Debug)]
 pub struct Data {
     pub command: Command,
-    pub rsp: oneshot::Sender<Result<(), Box<dyn Error + Send + Sync>>>,
+    pub rsp: oneshot::Sender<Result<()>>,
 }
 
 #[derive(Debug)]

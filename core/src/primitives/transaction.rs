@@ -112,6 +112,17 @@ impl Transaction {
         }
     }
 
+    pub fn new_with_tx_data(inner: TxData) -> Transaction {
+        Transaction {
+            inner,
+            hash: None,
+            signature: None,
+            sender: None,
+            witness_signature: None,
+            currency: "default".to_string(),
+        }
+    }
+
     pub fn sign(&self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();

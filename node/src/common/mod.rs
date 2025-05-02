@@ -1,3 +1,5 @@
+pub mod tx_pool;
+
 use anyhow::{bail, Result};
 use libcore::encode::serialize;
 use libcore::primitives::{
