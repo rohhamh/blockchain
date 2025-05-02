@@ -4,13 +4,15 @@ use anyhow::bail;
 use libcore::{
     crypto::keypair::Keypair,
     primitives::{
-        self, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, TrxChain,
+        self, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, Transaction,
+        TrxChain,
     },
 };
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc::Sender, Mutex};
 
 use crate::{
     api::{Command, Data},
+    common::get_trx_chain_next_witnesses,
     network::p2p::Swarm,
 };
 
@@ -19,6 +21,7 @@ pub async fn handle_command(
     _net: String,
     blockchain: &mut Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
+    tx_pool: Sender<Transaction>,
     message: Data,
 ) {
     let result = async {
@@ -37,7 +40,8 @@ pub async fn handle_command(
                 let ledger = bc.get_ledger();
                 let our_chain = ledger.get_transactions(pubkey);
                 tx.verify_before_sign(our_chain)?;
-                let witnesses = get_next_transaction_witnesses(our_chain);
+                let witnesses =
+                    get_trx_chain_next_witnesses(bc.get_account_chain(), our_chain.unwrap())?;
                 witnesses.iter().for_each(|witness: &&AccountRow| {
                     swarm.behaviour_mut().request_response.send_request(
                         &witness.as_libp2p_peer_id(),
@@ -47,14 +51,13 @@ pub async fn handle_command(
                         },
                     );
                 });
-                todo!("add tx to pool");
+                if let Err(e) = tx_pool.send(tx).await {
+                    bail!(e)
+                }
+                Ok(())
             }
         }
     }
     .await;
     let _ = message.rsp.send(result);
-}
-
-fn get_next_transaction_witnesses(_trx_chain: Option<&TrxChain>) -> Vec<&AccountRow> {
-    todo!()
 }

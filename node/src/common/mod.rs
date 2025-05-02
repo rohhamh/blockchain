@@ -3,15 +3,15 @@ pub mod tx_pool;
 use anyhow::{bail, Result};
 use libcore::encode::serialize;
 use libcore::primitives::{
-    AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind,
+    AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind, TrxChain,
 };
 use primitive_types::U256;
+use rand::prelude::IteratorRandom;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::{fs, path::Path};
-use std::collections::HashSet;
-use rand::prelude::IteratorRandom;
 use tokio::sync::OwnedMutexGuard;
 
 use libcore::crypto::keypair::{self, Keypair};
@@ -30,7 +30,7 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair> {
         let keypair = keypair::generate_keypair();
         let mut key_file = fs::File::create_new(key_path)?;
         tracing::info!(
-"new key generated {}",
+            "new key generated {}",
             serde_json::to_value(U256::from(keypair.signing_key.verifying_key().to_bytes()))?
         );
         key_file.write_all(keypair.signing_key.as_bytes())?;
@@ -69,7 +69,7 @@ pub fn add_self_account_row(
         return match e {
             libp2p::gossipsub::PublishError::InsufficientPeers => Ok(()),
             _ => Err(e.into()),
-        }
+        };
     }
     Ok(())
 }
@@ -84,14 +84,39 @@ pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> Result<Vec<&Acc
     let witness_count_to_choose = 1;
 
     let pubkey_array = last_account.public_key.0;
-    let mut r = StdRng::seed_from_u64(
-        pubkey_array
-            .into_iter()
-            .fold(0u64, |acc, subarray| acc ^ subarray),
-    );
+    let seed = pubkey_array
+        .into_iter()
+        .fold(0u64, |acc, subarray| acc ^ subarray);
+    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
 
-    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-    let account_rows: Vec<&AccountRow> = (0..=witness_count_to_choose)
+    get_next_witnesses(chain, seed, witness_count_to_choose, range)
+}
+
+pub fn get_trx_chain_next_witnesses<'a>(
+    account_chain: &'a AccountChain,
+    trx_chain: &'a TrxChain,
+) -> Result<Vec<&'a AccountRow>> {
+    let Some(last_account) = account_chain.accounts().last() else {
+        bail!("empty account chain");
+    };
+    let Some(last_trx) = trx_chain.get_last() else {
+        bail!("empty trx chain");
+    };
+    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+    let seed = last_trx.hash.clone().unwrap().low_u64();
+
+    get_next_witnesses(account_chain, seed, 1, range)
+}
+
+fn get_next_witnesses(
+    chain: &AccountChain,
+    seed: u64,
+    witnesses: u32,
+    mut range: Vec<u64>,
+) -> Result<Vec<&AccountRow>> {
+    let mut r = StdRng::seed_from_u64(seed);
+
+    let account_rows: Vec<&AccountRow> = (0..=witnesses)
         .map(|_| {
             let id = range.iter().choose(&mut r).unwrap().to_owned();
             tracing::debug!("range: {:?}", range);

@@ -8,11 +8,16 @@ use tokio::{
 };
 
 use crate::{
-    api, cli, common, event_loop,
+    api, cli,
+    common::{self, tx_pool::TxPool},
+    event_loop,
     network::{self, p2p::SwarmConfig},
     NodeContext,
 };
-use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
+use libcore::{
+    crypto::keypair::Keypair,
+    primitives::{Blockchain, Transaction},
+};
 
 impl NodeContext {
     fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
@@ -72,9 +77,30 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
 
+    let mut tx_pool = TxPool::new();
+    let (pool_tx, mut pool_rx) = mpsc::channel::<Transaction>(32);
+    tokio::spawn(async move {
+        loop {
+            let data = pool_rx.recv().await;
+            if data.is_none() {
+                println!("pool rx sender is gone");
+                return;
+            }
+            println!("txpool got data!!! {data:?}");
+            let tx = data.unwrap();
+            tx_pool.get(tx.hash.clone().unwrap());
+            tx_pool.push(tx);
+        }
+    });
+
     let api_rx = node.api_channels.1;
-    let mut evloop =
-        event_loop::EventLoop::new(&mut node.swarm, node.net, node.blockchain, node.keypair);
+    let mut evloop = event_loop::EventLoop::new(
+        &mut node.swarm,
+        node.net,
+        node.blockchain,
+        node.keypair,
+        pool_tx,
+    );
     evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;

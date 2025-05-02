@@ -9,13 +9,13 @@ use libcore::{
     encode::serialize,
     primitives::{
         Blockchain, PublishMessage,
-        PublishMessageKind,
+        PublishMessageKind, Transaction,
     },
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use tokio::{
     select,
-    sync::{mpsc::Receiver, Mutex},
+    sync::{mpsc::{Receiver, Sender}, Mutex},
     task::JoinHandle,
 };
 
@@ -28,6 +28,7 @@ pub struct EventLoop<'a> {
     swarm: &'a mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: Keypair,
+    tx_pool_sender: Sender<Transaction>,
 }
 
 impl<'a> EventLoop<'a> {
@@ -36,12 +37,14 @@ impl<'a> EventLoop<'a> {
         net: String,
         blockchain: Arc<Mutex<Blockchain>>,
         keypair: Keypair,
+        tx_pool_sender: Sender<Transaction>,
     ) -> EventLoop<'a> {
         Self {
             swarm,
             net,
             blockchain,
             keypair,
+            tx_pool_sender,
         }
     }
 
@@ -59,6 +62,7 @@ impl<'a> EventLoop<'a> {
                         self.net.clone(),
                         &mut self.blockchain,
                         &mut self.keypair,
+                        self.tx_pool_sender.clone(),
                         message
                     ).await
                 },
