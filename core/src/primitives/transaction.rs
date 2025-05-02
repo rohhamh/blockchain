@@ -66,7 +66,7 @@ pub struct Transaction {
     pub hash: Option<Hash>,
     pub sender: Option<U256>,
     pub signature: Option<U512>,
-    pub witness_signature: Option<U512>,
+    pub witness_signature: Vec<U512>,
     pub currency: String,
 }
 
