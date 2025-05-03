@@ -3,7 +3,11 @@ use std::sync::Arc;
 
 use anyhow::{bail, Result};
 use tokio::{
-    sync::{mpsc, Mutex},
+    sync::{
+        broadcast,
+        mpsc::{self, Receiver},
+        Mutex,
+    },
     task::JoinHandle,
 };
 
@@ -14,7 +18,10 @@ use crate::{
     network::{self, p2p::SwarmConfig},
     NodeContext,
 };
-use libcore::{crypto::keypair::Keypair, primitives::Blockchain};
+use libcore::{
+    crypto::keypair::Keypair,
+    primitives::{Blockchain, Transaction},
+};
 
 impl NodeContext {
     fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
@@ -67,7 +74,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         kad: args.kademlia,
         bootnodes: args.bootnodes,
     };
-    let mut node = NodeContext::new(&args.network, keypair, swarm_config)?;
+    let mut node = NodeContext::new(&args.network, keypair.clone(), swarm_config)?;
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 
@@ -75,21 +82,10 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
 
-    let mut tx_pool = TxPool::new();
-    let (pool_tx, mut pool_rx) = node.tx_pool_channels;
-    tokio::spawn(async move {
-        loop {
-            tracing::info!("waiting for data");
-            let data = pool_rx.recv().await;
-            if data.is_none() {
-                tracing::error!("pool rx sender is gone");
-                return;
-            }
-            tracing::info!("txpool got data!!! {data:?}");
-            let tx = data.unwrap();
-            tx_pool.push(tx);
-        }
-    });
+    let (pool_tx, pool_rx) = node.tx_pool_channels;
+    let (pool_btx, pool_brx) = broadcast::channel::<Transaction>(32);
+    let bc = node.blockchain.clone();
+    tokio::spawn(async move { tx_pool_operation(pool_rx, pool_btx, keypair.clone(), bc).await });
 
     let api_rx = node.api_channels.1;
     let mut evloop = event_loop::EventLoop::new(
@@ -98,9 +94,48 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         node.blockchain,
         node.keypair,
         pool_tx,
+        pool_brx,
     );
     evloop.initiate_node().await?;
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;
     bail!("App exited")
+}
+
+async fn tx_pool_operation(
+    mut pool_rx: Receiver<Transaction>,
+    broadcast: broadcast::Sender<Transaction>,
+    keypair: Keypair,
+    blockchain: Arc<Mutex<Blockchain>>,
+) {
+    let mut tx_pool = TxPool::new();
+    tracing::info!("transaction pool initialized");
+    loop {
+        let data = pool_rx.recv().await;
+        if data.is_none() {
+            tracing::error!("pool rx sender is gone");
+            return;
+        }
+        let tx = data.unwrap();
+        if let Some(tx) = tx_pool.get(tx.clone().hash.unwrap()) {
+            let pubkey = keypair.clone().u256_pubkey();
+
+            let bc = blockchain.lock().await;
+            let account_chain = bc.get_account_chain().clone();
+            let ledger = bc.get_ledger();
+            let our_chain = ledger.get_transactions(pubkey);
+            if let Err(e) = tx.verify(&account_chain, our_chain) {
+                tracing::debug!("transaction not yet verified: {e}")
+            } else {
+                tracing::debug!("transaction verified, broadcasting");
+                let broadcast_result = broadcast.send(tx.clone());
+                if broadcast_result.is_ok() {
+                    tx_pool.delete(tx.clone().hash.unwrap());
+                }
+            }
+        } else {
+            tracing::debug!("adding new transaction to pool");
+            tx_pool.push(tx);
+        }
+    }
 }

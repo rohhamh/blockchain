@@ -10,6 +10,7 @@ use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use tokio::{
     select,
     sync::{
+        broadcast,
         mpsc::{Receiver, Sender},
         Mutex,
     },
@@ -26,6 +27,7 @@ pub struct EventLoop<'a> {
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: Keypair,
     tx_pool_sender: Sender<Transaction>,
+    tx_pool_brx: broadcast::Receiver<Transaction>,
 }
 
 impl<'a> EventLoop<'a> {
@@ -35,6 +37,7 @@ impl<'a> EventLoop<'a> {
         blockchain: Arc<Mutex<Blockchain>>,
         keypair: Keypair,
         tx_pool_sender: Sender<Transaction>,
+        tx_pool_brx: broadcast::Receiver<Transaction>,
     ) -> EventLoop<'a> {
         Self {
             swarm,
@@ -42,6 +45,7 @@ impl<'a> EventLoop<'a> {
             blockchain,
             keypair,
             tx_pool_sender,
+            tx_pool_brx,
         }
     }
 
@@ -67,6 +71,16 @@ impl<'a> EventLoop<'a> {
                         self.tx_pool_sender.clone(),
                         message
                     ).await
+                },
+                msg = self.tx_pool_brx.recv() => if msg.is_ok() {
+                    tracing::info!("publishing tx_pool forwarded transaction");
+                    let _ = self.swarm.publish(
+                        &self.net,
+                        &serialize(&PublishMessage {
+                            sender_pubkey: self.keypair.u256_pubkey(),
+                            message: PublishMessageKind::Transaction(msg.unwrap()),
+                        })?
+                    );
                 },
                 server_result = &mut http_server => {
                     match server_result {

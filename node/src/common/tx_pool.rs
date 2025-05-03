@@ -25,8 +25,17 @@ impl<K: Eq + Hash, V> IndexedVector<K, V> {
         self.index.entry(key).insert_entry(self.vec.len() - 1);
     }
 
-    pub fn get(&self, key: K) -> Option<&V> {
-        let idx = self.index.get(&key);
+    pub fn delete(&mut self, k: K) {
+        let maybe_idx = self.index.get(&k);
+        if let Some(idx) = maybe_idx {
+            // TODO: use swap_remove
+            self.vec.remove(*idx);
+            self.index.remove(&k);
+        }
+    }
+
+    pub fn get(&self, k: K) -> Option<&V> {
+        let idx = self.index.get(&k);
         idx.map(|index| &self.vec[*index])
     }
 }
@@ -42,6 +51,10 @@ impl TxPool {
 
     pub fn push(&mut self, tx: Transaction) {
         self.0.push(tx)
+    }
+
+    pub fn delete(&mut self, hash: primitives::Hash) {
+        self.0.delete(hash);
     }
 
     pub fn get(&self, hash: primitives::Hash) -> Option<&Transaction> {
@@ -72,7 +85,7 @@ mod test {
             Some(hash.clone()),
             None,
             None,
-            None,
+            Default::default(),
             "default".into(),
         );
         pool.push(trx.clone());

@@ -66,7 +66,7 @@ pub struct Transaction {
     pub hash: Option<Hash>,
     pub sender: Option<U256>,
     pub signature: Option<U512>,
-    pub witness_signature: Vec<U512>,
+    pub witness_signatures: Vec<U512>,
     pub currency: String,
 }
 
@@ -99,7 +99,7 @@ impl Transaction {
         hash: Option<Hash>,
         signature: Option<U512>,
         sender: Option<U256>,
-        witness_signature: Option<U512>,
+        witness_signatures: Vec<U512>,
         currency: String,
     ) -> Self {
         Transaction {
@@ -107,7 +107,7 @@ impl Transaction {
             hash,
             signature,
             sender,
-            witness_signature,
+            witness_signatures,
             currency,
         }
     }
@@ -118,7 +118,7 @@ impl Transaction {
             hash: None,
             signature: None,
             sender: None,
-            witness_signature: None,
+            witness_signatures: Default::default(),
             currency: "default".to_string(),
         }
     }
@@ -132,7 +132,7 @@ impl Transaction {
     pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
-        self.witness_signature = Some(signature.into());
+        self.witness_signatures.push(signature.into());
         Ok(signature)
     }
 
@@ -194,10 +194,8 @@ impl Transaction {
         // FIXME: account chain might change by the time this verification happens,
         // basically it should use the account_chain up to the time transaction was created
         let witnesses = get_next_witnesses(account_chain, seed, 1, range)?;
-        if !witnesses
-            .iter()
-            .all(|w| self.verify_witness_signature(w).is_ok())
-        {
+        let valid = self.verify_witness_signatures(witnesses).is_ok();
+        if !valid {
             bail!("invalid witness signature");
         }
 
@@ -232,20 +230,27 @@ impl Transaction {
         Ok(())
     }
 
-    // FIXME: fix verification logic
-    pub fn verify_witness_signature(&self, witness: &AccountRow) -> anyhow::Result<()> {
-        if self.witness_signature.is_none() {
+    pub fn verify_witness_signatures(&self, witnesss: Vec<&AccountRow>) -> anyhow::Result<()> {
+        // TODO: calculate correct len
+        if self.witness_signatures.is_empty() {
             bail!("no witnesses have verified the transaction")
         }
         let signed_data = crate::encode::serialize(&self.inner)?;
-        let mut signature_bytes = [0; 64];
-        self.witness_signature
-            .unwrap()
-            .to_big_endian(&mut signature_bytes);
-        let signature = Signature::from_bytes(&signature_bytes);
-        witness
-            .verifying_key()
-            .verify_strict(&signed_data, &signature)?;
+        let ok = self
+            .witness_signatures
+            .iter()
+            .zip(witnesss)
+            .any(|(sig, w)| {
+                let mut signature_bytes = [0; 64];
+                sig.to_big_endian(&mut signature_bytes);
+                let signature = Signature::from_bytes(&signature_bytes);
+                w.verifying_key()
+                    .verify_strict(&signed_data, &signature)
+                    .is_ok()
+            });
+        if !ok {
+            bail!("bad signature for transaction")
+        }
         Ok(())
     }
 }
