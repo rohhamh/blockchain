@@ -117,20 +117,34 @@ async fn tx_pool_operation(
             return;
         }
         let tx = data.unwrap();
-        if let Some(tx) = tx_pool.get(tx.clone().hash.unwrap()) {
+        if let Some(prev_tx) = tx_pool.get(tx.clone().hash.unwrap()) {
             let pubkey = keypair.clone().u256_pubkey();
 
             let bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain().clone();
             let ledger = bc.get_ledger();
             let our_chain = ledger.get_transactions(pubkey);
-            if let Err(e) = tx.verify(&account_chain, our_chain) {
-                tracing::debug!("transaction not yet verified: {e}")
+
+            let mut updated_tx = prev_tx.clone();
+
+            if tx.witness_signatures.is_empty() {
+                tracing::debug!("faulty signature for received trx: {tx:?}");
+                continue;
+            };
+
+            // TODO: it is assumed that the last one will be the newest signature, is that ok?
+            let sig = tx.witness_signatures.last().unwrap();
+            updated_tx.add_witness_signature(*sig);
+
+            if let Err(e) = updated_tx.verify(&account_chain, our_chain) {
+                tracing::debug!("transaction not yet verified: {e}");
+                // TODO: we shouldn't add it before making sure the sender is among the witnesses
+                tx_pool.push(updated_tx.clone());
             } else {
                 tracing::debug!("transaction verified, broadcasting");
-                let broadcast_result = broadcast.send(tx.clone());
+                let broadcast_result = broadcast.send(updated_tx.clone());
                 if broadcast_result.is_ok() {
-                    tx_pool.delete(tx.clone().hash.unwrap());
+                    tx_pool.delete(updated_tx.clone().hash.unwrap());
                 }
             }
         } else {

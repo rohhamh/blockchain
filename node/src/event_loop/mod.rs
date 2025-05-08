@@ -73,12 +73,16 @@ impl<'a> EventLoop<'a> {
                     ).await
                 },
                 msg = self.tx_pool_brx.recv() => if msg.is_ok() {
+                    let trx = msg.unwrap();
+                    let mut bc = self.blockchain.lock().await;
+                    let ledger = bc.get_ledger_mut();
+                    ledger.add_transactions(trx.clone());
                     tracing::info!("publishing tx_pool forwarded transaction");
                     let _ = self.swarm.publish(
                         &self.net,
                         &serialize(&PublishMessage {
                             sender_pubkey: self.keypair.u256_pubkey(),
-                            message: PublishMessageKind::Transaction(msg.unwrap()),
+                            message: PublishMessageKind::Transaction(trx),
                         })?
                     );
                 },

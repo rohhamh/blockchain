@@ -152,6 +152,10 @@ impl Transaction {
         Ok(signature)
     }
 
+    pub fn add_witness_signature(&mut self, signature: U512) {
+        self.witness_signatures.push(signature);
+    }
+
     fn serialize(&self) -> anyhow::Result<Vec<u8>> {
         Ok(crate::encode::serialize(&self.inner)?)
     }

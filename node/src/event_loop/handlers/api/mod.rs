@@ -41,6 +41,9 @@ pub async fn handle_command(
                 tx.verify_before_sign(our_chain)?;
                 let witnesses =
                     get_trx_chain_next_witnesses(bc.get_account_chain(), our_chain.unwrap())?;
+                if let Err(e) = tx_pool.send(tx.clone()).await {
+                    bail!(e)
+                }
                 witnesses.iter().for_each(|witness: &&AccountRow| {
                     tracing::debug!(
                         "peer {} was chosen as witness for this transaction",
@@ -54,9 +57,6 @@ pub async fn handle_command(
                         },
                     );
                 });
-                if let Err(e) = tx_pool.send(tx).await {
-                    bail!(e)
-                }
                 Ok(())
             }
         }

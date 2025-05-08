@@ -130,6 +130,7 @@ pub async fn handle_request_response_event(
                         tracing::error!("error signing tx {tx:?}");
                         return;
                     };
+                    tracing::error!("returning signed trx: {tx:?}");
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
                         PeerToPeerMessage {
@@ -188,6 +189,7 @@ pub async fn handle_request_response_event(
                     }
                 }
                 PeerToPeerMessageKind::SignedTrx(trx) => {
+                    tracing::debug!("signed trx received: {trx:?}");
                     let blockchain = blockchain.lock().await;
                     let account_chain = blockchain.get_account_chain();
                     let identity: PublicKey = keypair.u256_pubkey();

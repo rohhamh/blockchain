@@ -38,6 +38,11 @@ impl<K: Eq + Hash, V> IndexedVector<K, V> {
         let idx = self.index.get(&k);
         idx.map(|index| &self.vec[*index])
     }
+
+    pub fn get_mut(&mut self, k: K) -> Option<&mut V> {
+        let idx = self.index.get(&k);
+        idx.map(|index| &mut self.vec[*index])
+    }
 }
 
 pub struct TxPool(IndexedVector<primitives::Hash, Transaction>);
@@ -59,6 +64,10 @@ impl TxPool {
 
     pub fn get(&self, hash: primitives::Hash) -> Option<&Transaction> {
         self.0.get(hash)
+    }
+
+    pub fn get_mut(&mut self, hash: primitives::Hash) -> Option<&mut Transaction> {
+        self.0.get_mut(hash)
     }
 }
 
