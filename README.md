@@ -9,9 +9,12 @@
 > when verification passes for a trx, publish it
 > On receiving nodes, if the sender had never been seen before, they should add it to the account_chain
 3. Test and verify NAT traversal
-4. Consensus of trxs
-5. Fix TODO and FIXME comments
-6. Add actual verification of data
-7. Persist data
-8. EVM
-9. Swap pool support
+4. Gas fee and validator compensation
+> for each transaction some coins must be transferred to account 0x0 from the sender
+> and from account 0x0's "dollar" currency must be transferred to the validators
+5. Consensus of trxs
+6. Fix TODO and FIXME comments
+7. Add actual verification of data
+8. Persist data
+9. EVM
+10. Swap pool support
