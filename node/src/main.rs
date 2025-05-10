@@ -4,6 +4,7 @@ pub mod cli;
 pub mod common;
 pub mod event_loop;
 pub mod network;
+pub mod tx_pool;
 
 use bootstrap::bootstrap;
 use clap::Parser;

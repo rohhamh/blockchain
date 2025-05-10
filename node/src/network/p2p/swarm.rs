@@ -106,7 +106,7 @@ impl Swarm {
                     .duplicate_cache_time(Duration::from_secs(1))
                     .build()
                     // Temporary hack because `build` does not return a proper `std::error::Error`.
-                    .map_err(|msg| io::Error::new(io::ErrorKind::Other, msg))?;
+                    .map_err(|msg| io::Error::other(msg))?;
 
                 let gossipsub = gossipsub::Behaviour::new(
                     gossipsub::MessageAuthenticity::Signed(key.clone()),

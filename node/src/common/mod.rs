@@ -1,4 +1,4 @@
-pub mod tx_pool;
+pub mod indexed_vector;
 
 use anyhow::{bail, Result};
 use libcore::common::get_next_witnesses;

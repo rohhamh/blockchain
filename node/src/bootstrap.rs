@@ -1,21 +1,17 @@
-use std::fs;
-use std::sync::Arc;
+use std::{fs, sync::Arc};
 
 use anyhow::{bail, Result};
 use tokio::{
-    sync::{
-        broadcast,
-        mpsc::{self, Receiver},
-        Mutex,
-    },
+    sync::{broadcast, mpsc, Mutex},
     task::JoinHandle,
 };
 
 use crate::{
     api, cli,
-    common::{self, tx_pool::TxPool},
+    common::{self},
     event_loop,
     network::{self, p2p::SwarmConfig},
+    tx_pool::tx_pool_operation,
     NodeContext,
 };
 use libcore::{
@@ -100,56 +96,4 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;
     bail!("App exited")
-}
-
-async fn tx_pool_operation(
-    mut pool_rx: Receiver<Transaction>,
-    broadcast: broadcast::Sender<Transaction>,
-    keypair: Keypair,
-    blockchain: Arc<Mutex<Blockchain>>,
-) {
-    let mut tx_pool = TxPool::new();
-    tracing::info!("transaction pool initialized");
-    loop {
-        let data = pool_rx.recv().await;
-        if data.is_none() {
-            tracing::error!("pool rx sender is gone");
-            return;
-        }
-        let tx = data.unwrap();
-        if let Some(prev_tx) = tx_pool.get(tx.clone().hash.unwrap()) {
-            let pubkey = keypair.clone().u256_pubkey();
-
-            let bc = blockchain.lock().await;
-            let account_chain = bc.get_account_chain().clone();
-            let ledger = bc.get_ledger();
-            let our_chain = ledger.get_transactions(pubkey);
-
-            let mut updated_tx = prev_tx.clone();
-
-            if tx.witness_signatures.is_empty() {
-                tracing::debug!("faulty signature for received trx: {tx:?}");
-                continue;
-            };
-
-            // TODO: it is assumed that the last one will be the newest signature, is that ok?
-            let sig = tx.witness_signatures.last().unwrap();
-            updated_tx.add_witness_signature(*sig);
-
-            if let Err(e) = updated_tx.verify(&account_chain, our_chain) {
-                tracing::debug!("transaction not yet verified: {e}");
-                // TODO: we shouldn't add it before making sure the sender is among the witnesses
-                tx_pool.push(updated_tx.clone());
-            } else {
-                tracing::debug!("transaction verified, broadcasting");
-                let broadcast_result = broadcast.send(updated_tx.clone());
-                if broadcast_result.is_ok() {
-                    tx_pool.delete(updated_tx.clone().hash.unwrap());
-                }
-            }
-        } else {
-            tracing::debug!("adding new transaction to pool");
-            tx_pool.push(tx);
-        }
-    }
 }
