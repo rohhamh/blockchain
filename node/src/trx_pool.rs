@@ -39,6 +39,7 @@ impl Default for TxPool {
         Self::new()
     }
 }
+
 pub async fn tx_pool_operation(
     mut pool_rx: Receiver<Transaction>,
     broadcast: broadcast::Sender<Transaction>,

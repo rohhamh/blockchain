@@ -7,7 +7,8 @@
 > hold a self-transactions pool in memory, find witnesses and send signing request to each of them
 > on response check the pool to find the target trx, and add the signature to it
 > when verification passes for a trx, publish it
-> On receiving nodes, if the sender had never been seen before, they should add it to the account_chain
+> ~~On receiving nodes, if the sender had never been seen before, they should add it to the account_chain~~
+> if self not in account_chain we should publish self
 3. Test and verify NAT traversal
 4. Gas fee and validator compensation
 > for each transaction some coins must be transferred to account 0x0 from the sender
