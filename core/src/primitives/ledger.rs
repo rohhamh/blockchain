@@ -31,6 +31,10 @@ impl Ledger {
         trx.inner.amount *= -1;
         self.push_transaction(recipient, trx);
     }
+
+    pub fn contains_account(&self, identity: super::PublicKey) -> bool {
+        self.0.contains_key(&identity)
+    }
 }
 
 impl Default for Ledger {

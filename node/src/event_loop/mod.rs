@@ -105,9 +105,10 @@ impl<'a> EventLoop<'a> {
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
             tracing::debug!("found peers, asking for account table");
             self.get_live_account_table().await?;
-        } else {
-            tracing::info!("no peers found, adding self to account table");
         }
+        // else {
+        //     tracing::info!("no peers found, adding self to account table");
+        // }
         // self.check_add_self_to_account_table().await?;
         Ok(())
     }

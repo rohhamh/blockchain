@@ -17,7 +17,7 @@ pub async fn handle_request_response_event(
     net: &str,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
-    tx_pool: Sender<Transaction>,
+    trx_pool: Sender<Transaction>,
     event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
 ) {
     if let request_response::Event::Message { peer, message } = event {
@@ -109,14 +109,14 @@ pub async fn handle_request_response_event(
                         tracing::error!("error responding {peer} with signature");
                     });
                 }
-                PeerToPeerMessageKind::TrxForSignature(mut tx) => {
+                PeerToPeerMessageKind::TrxForSignature(mut trx) => {
                     // TODO: Maybe reject if we're not witness?
                     // And add proper verification of ledger of sender to ensure it has enough to
                     // spend
 
                     let bc = blockchain.lock().await;
                     let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-                    if let Err(e) = tx.verify_before_sign(sender_chain) {
+                    if let Err(e) = trx.verify_before_sign(sender_chain) {
                         let _ = swarm.behaviour_mut().request_response.send_response(
                             channel,
                             PeerToPeerMessage {
@@ -126,16 +126,16 @@ pub async fn handle_request_response_event(
                         );
                         return;
                     }
-                    let Ok(_signature) = tx.sign_as_witness(&mut keypair.signing_key) else {
-                        tracing::error!("error signing tx {tx:?}");
+                    let Ok(_signature) = trx.sign_as_witness(&mut keypair.signing_key) else {
+                        tracing::error!("error signing trx {trx:?}");
                         return;
                     };
-                    tracing::error!("returning signed trx: {tx:?}");
+                    tracing::debug!("returning signed trx: {trx:?}");
                     _ = swarm.behaviour_mut().request_response.send_response(
                         channel,
                         PeerToPeerMessage {
                             sender_pubkey: keypair.u256_pubkey(),
-                            message: PeerToPeerMessageKind::SignedTrx(tx.clone()),
+                            message: PeerToPeerMessageKind::SignedTrx(trx.clone()),
                         },
                     );
                 }
@@ -193,18 +193,18 @@ pub async fn handle_request_response_event(
                     let blockchain = blockchain.lock().await;
                     let account_chain = blockchain.get_account_chain();
                     let identity: PublicKey = keypair.u256_pubkey();
-                    let peer_tx_chain = blockchain.get_ledger().get_transactions(identity);
-                    if let Err(e) = trx.verify(account_chain, peer_tx_chain) {
+                    let peer_trx_chain = blockchain.get_ledger().get_transactions(identity);
+                    if let Err(e) = trx.verify(account_chain, peer_trx_chain) {
                         tracing::info!(
                             "peer {sender_pubkey} (as signer) gave faulty trx {trx:?}, error: {e}"
                         );
                         return;
                     }
-                    if let Err(e) = tx_pool.send(trx).await {
-                        tracing::error!("error sending trx to tx_pool: {e}");
+                    if let Err(e) = trx_pool.send(trx).await {
+                        tracing::error!("error sending trx to trx_pool: {e}");
                         return;
                     }
-                    tracing::debug!("sent trx to tx_pool");
+                    tracing::debug!("sent trx to trx_pool");
                 }
                 _ => tracing::info!("ignoring response {message:?}"),
             },

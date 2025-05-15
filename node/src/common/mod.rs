@@ -52,22 +52,16 @@ pub fn add_self_account_row(
     mut blockchain: OwnedMutexGuard<Blockchain>,
     account_row: AccountRow,
 ) -> anyhow::Result<()> {
-    blockchain
-        .get_account_chain_mut()
-        .add(account_row.clone())?;
     tracing::debug!("adding self account row {:?}", account_row);
     let msg = PublishMessage {
         sender_pubkey: account_row.public_key,
-        message: PublishMessageKind::AccountRow(account_row),
+        message: PublishMessageKind::AccountRow(account_row.clone()),
     };
     let serialized_msg = &serialize(&msg)?;
-    let result = swarm.publish(net, serialized_msg);
-    if let Err(e) = result {
-        return match e {
-            libp2p::gossipsub::PublishError::InsufficientPeers => Ok(()),
-            _ => Err(e.into()),
-        };
-    }
+    let _msg_id = swarm.publish(net, serialized_msg)?;
+    blockchain
+        .get_account_chain_mut()
+        .add(account_row.clone())?;
     Ok(())
 }
 

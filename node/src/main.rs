@@ -4,7 +4,7 @@ pub mod cli;
 pub mod common;
 pub mod event_loop;
 pub mod network;
-pub mod tx_pool;
+pub mod trx_pool;
 
 use bootstrap::bootstrap;
 use clap::Parser;
@@ -23,7 +23,7 @@ struct NodeContext {
     blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
     keypair: libcore::crypto::keypair::Keypair,
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
-    tx_pool_channels: (Sender<primitives::Transaction>, Receiver<Transaction>),
+    trx_pool_channels: (Sender<primitives::Transaction>, Receiver<Transaction>),
     swarm: network::p2p::Swarm,
     net: String,
 }

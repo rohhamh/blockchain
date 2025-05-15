@@ -11,7 +11,7 @@ use crate::{
     common::{self},
     event_loop,
     network::{self, p2p::SwarmConfig},
-    tx_pool::tx_pool_operation,
+    trx_pool::tx_pool_operation,
     NodeContext,
 };
 use libcore::{
@@ -29,7 +29,7 @@ impl NodeContext {
             blockchain: blockchain.clone(),
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
-            tx_pool_channels: mpsc::channel(32),
+            trx_pool_channels: mpsc::channel(32),
             swarm: network::p2p::Swarm::new(config)?,
             net: net.to_string(),
         })
@@ -78,7 +78,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         .setup_http_client(args.http_listen_address, args.http_listen_port)
         .await;
 
-    let (pool_tx, pool_rx) = node.tx_pool_channels;
+    let (pool_tx, pool_rx) = node.trx_pool_channels;
     let (pool_btx, pool_brx) = broadcast::channel::<Transaction>(32);
     let bc = node.blockchain.clone();
     tokio::spawn(async move { tx_pool_operation(pool_rx, pool_btx, keypair.clone(), bc).await });

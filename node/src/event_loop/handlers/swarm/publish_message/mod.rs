@@ -31,7 +31,7 @@ pub async fn handle_publish_message(
             }
             let ledger = bc.get_ledger_mut();
             ledger.add_transactions(tx);
-            tracing::debug!("pushed transaction to ledgers");
+            tracing::debug!("pushed transaction to ledger");
         }
         PublishMessageKind::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;
@@ -61,6 +61,16 @@ pub async fn handle_publish_message(
         PublishMessageKind::AccountRow(account_row) => {
             tracing::info!("new account row from {peer_id}");
             let mut blockchain = blockchain.lock().await;
+            let has_transaction = blockchain
+                .get_ledger()
+                .contains_account(account_row.public_key);
+            if !has_transaction {
+                tracing::debug!(
+                    "account row rejected due to having no transactions, public key: {}",
+                    account_row.public_key
+                );
+                return
+            }
             let account_table = blockchain.get_account_chain_mut();
             if !account_table.has(&account_row.public_key) {
                 tracing::info!(
