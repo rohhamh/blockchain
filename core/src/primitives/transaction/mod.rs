@@ -9,8 +9,8 @@ pub use multi_transaction::*;
 
 use crate::{common::get_next_witnesses, crypto::keypair::Keypair};
 
-use super::{AccountChain, AccountRow, Hash};
-use anyhow::bail;
+use super::{AccountChain, AccountRow, Hash, PublicKey};
+use anyhow::{bail, Result};
 use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,6 @@ pub enum Kind {
     Fee,
     Reward,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct Transaction {
@@ -86,31 +85,31 @@ impl Transaction {
             sender: None,
             witness_signatures: Default::default(),
             currency: "default".to_string(),
-            kind: Default::default()
+            kind: Default::default(),
         }
     }
 
-    pub fn sign(&self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
+    pub fn sign(&self, key: &mut SigningKey) -> Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         Ok(signature)
     }
 
-    pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
+    pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.witness_signatures.push(signature.into());
         Ok(signature)
     }
 
-    pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> anyhow::Result<[u8; 64]> {
+    pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
         Ok(signature)
     }
 
-    pub fn sign_and_set_sender(&mut self, keypair: &mut Keypair) -> anyhow::Result<[u8; 64]> {
+    pub fn sign_and_set_sender(&mut self, keypair: &mut Keypair) -> Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = keypair.signing_key.sign(&inner).to_bytes();
         self.signature = Some(signature.into());
@@ -123,11 +122,11 @@ impl Transaction {
         self.witness_signatures.push(signature);
     }
 
-    fn serialize(&self) -> anyhow::Result<Vec<u8>> {
+    fn serialize(&self) -> Result<Vec<u8>> {
         Ok(crate::encode::serialize(&self.inner)?)
     }
 
-    pub fn hash(&mut self) -> anyhow::Result<Hash> {
+    pub fn hash(&mut self) -> Result<Hash> {
         let hash: [u8; 32] = Sha3_256::new()
             .chain_update(Transaction::serialize(self).unwrap())
             .finalize()
@@ -141,7 +140,7 @@ impl Transaction {
         &self,
         account_chain: &AccountChain,
         sender_trx_chain: Option<&TrxChain>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
         }
@@ -156,31 +155,62 @@ impl Transaction {
         let Some(last_trx) = sender_trx_chain.get_last() else {
             bail!("empty trx chain");
         };
-        let seed = last_trx.hash.clone().unwrap().low_u64();
 
         let Some(last_account) = account_chain.accounts().last() else {
             bail!("empty account chain");
         };
+
+        let seed = last_trx.hash.clone().unwrap().low_u64();
         let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-        // FIXME: account chain might change by the time this verification happens,
-        // basically it should use the account_chain up to the time transaction was created
         let witnesses = get_next_witnesses(account_chain, seed, 1, range)?;
-        let valid = self.verify_witness_signatures(witnesses).is_ok();
-        if !valid {
-            bail!("invalid witness signature");
+        match self.kind {
+            Kind::Payment => {
+                if sender_trx_chain.owner != self.sender.unwrap() {
+                    bail!("invalid sender")
+                }
+            }
+            Kind::Fee => {
+                if sender_trx_chain.owner != self.sender.unwrap() {
+                    bail!("invalid sender")
+                }
+
+                if self.inner.recipient != [0u8; 1][..].into() {
+                    bail!("bad recipient for fee transaction")
+                }
+            }
+            Kind::Reward => {
+                if !witnesses
+                    .iter()
+                    .any(|w| self.inner.recipient == w.witness_id)
+                {
+                    bail!("bad recipient for reward transaction")
+                }
+                if self.sender.unwrap() != [0u8; 1][..].into() {
+                    bail!("bad sender for reward transaction")
+                }
+            }
         }
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
         let signature: [u8; 64] = self.signature.unwrap().into();
         verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
+
+        // FIXME: account chain might change by the time this verification happens,
+        // basically it should use the account_chain up to the time transaction was created
+        let valid = self.verify_witness_signatures(witnesses).is_ok();
+        if !valid {
+            bail!("invalid witnesses signature");
+        }
+
         if self.inner.amount > sender_trx_chain.get_balance() {
             bail!("insufficient sender balance");
         };
+
         Ok(())
     }
 
-    pub fn verify_before_sign(&self, sender_trx_chain: Option<&TrxChain>) -> anyhow::Result<()> {
+    pub fn verify_before_sign(&self, sender_trx_chain: Option<&TrxChain>) -> Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
         }
@@ -201,7 +231,7 @@ impl Transaction {
         Ok(())
     }
 
-    pub fn verify_witness_signatures(&self, witnesss: Vec<&AccountRow>) -> anyhow::Result<()> {
+    pub fn verify_witness_signatures(&self, witnesss: Vec<&AccountRow>) -> Result<()> {
         // TODO: calculate correct len
         if self.witness_signatures.is_empty() {
             bail!("no witnesses have verified the transaction")
@@ -225,9 +255,57 @@ impl Transaction {
         Ok(())
     }
 
-    pub fn into_multi_transaction(self) -> MultiTransaction {
-        MultiTransaction {
-            trxs: vec![self]
-        }
+    pub fn into_trx_with_fee_and_rewards(
+        self,
+        keypair: &mut Keypair,
+        witness_addrs: &[PublicKey],
+    ) -> Result<MultiTransaction> {
+        let fee_trx = self.get_fee_trx(keypair)?;
+        let reward_trxs = self.get_reward_trxs(witness_addrs, keypair)?;
+        let trxs = [vec![self, fee_trx], reward_trxs].concat();
+        Ok(MultiTransaction { trxs })
+    }
+
+    pub fn get_fee_trx(&self, keypair: &mut Keypair) -> Result<Transaction> {
+        let inner = TrxData::new(
+            self.inner.version.clone(),
+            self.inner.nonce,
+            1,
+            [0u8; 1][..].into(),
+            None,
+        );
+        let mut fee_trx = Transaction::new(
+            inner,
+            None,
+            None,
+            self.sender,
+            vec![],
+            Default::default(),
+            Kind::Fee,
+        );
+        fee_trx.sign_and_set_sender(keypair)?;
+        fee_trx.hash()?;
+        Ok(fee_trx)
+    }
+
+    pub fn get_reward_trxs(&self, reward_receivers: &[PublicKey], keypair: &mut Keypair) -> Result<Vec<Transaction>> {
+        reward_receivers
+            .iter()
+            .map(|r| {
+                let inner = TrxData::new(self.inner.version.clone(), self.inner.nonce, 1, *r, None);
+                let mut reward = Transaction::new(
+                    inner,
+                    None,
+                    None,
+                    Some([0u8, 1][..].into()),
+                    vec![],
+                    Default::default(),
+                    Kind::Reward,
+                );
+                reward.hash()?;
+                reward.sign_as_sender(&mut keypair.signing_key)?;
+                Ok(reward)
+            })
+            .collect()
     }
 }

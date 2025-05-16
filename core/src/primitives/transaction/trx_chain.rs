@@ -1,15 +1,17 @@
+use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
 use super::Transaction;
 
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct TrxChain {
+    pub owner: U256,
     pub chain: Vec<Transaction>,
 }
 
 impl TrxChain {
-    pub fn new(chain: Vec<Transaction>) -> Self {
-        Self { chain }
+    pub fn new(owner: U256, chain: Vec<Transaction>) -> Self {
+        Self { owner, chain }
     }
 
     pub fn push(&mut self, trx: Transaction) {

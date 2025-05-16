@@ -31,6 +31,7 @@
   },
   "ledger": {
     "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": {
+      "owner": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
       "chain": [
         {
           "inner": {

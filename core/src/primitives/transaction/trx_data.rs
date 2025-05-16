@@ -1,6 +1,6 @@
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
-use crate::common::{deserialize_vec_option, serialize_vec_option};
+use crate::{common::{deserialize_vec_option, serialize_vec_option}, primitives::PublicKey};
 
 use std::hash::Hash as HashTrait;
 
@@ -14,7 +14,7 @@ pub struct TrxData {
     pub version: Version,
     pub nonce: u128,
     pub amount: i128,
-    pub recipient: U256,
+    pub recipient: PublicKey,
     #[serde(
         serialize_with = "serialize_vec_option",
         deserialize_with = "deserialize_vec_option"
