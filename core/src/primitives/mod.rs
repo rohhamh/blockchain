@@ -43,7 +43,9 @@ pub enum PeerToPeerMessageKind {
     AskForSignature(Vec<u8>),
     AccountChainWitnessSignature(Vec<u8>),
     TrxForSignature(Transaction),
+    MultiTrxForSignature(MultiTransaction),
     SignedTrx(Transaction),
+    SignedMultiTrx(MultiTransaction),
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

@@ -1,8 +1,8 @@
 use libcore::{
     crypto::keypair::{Keypair, Signature},
     primitives::{
-        AccountChain, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, PublicKey,
-        Transaction,
+        AccountChain, AccountRow, Blockchain, MultiTransaction, PeerToPeerMessage,
+        PeerToPeerMessageKind, PublicKey, Transaction,
     },
 };
 use libp2p::request_response;
@@ -144,6 +144,64 @@ pub async fn handle_request_response_event(
                 }
                 PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
                 PeerToPeerMessageKind::Reject(_msg) => todo!(),
+                PeerToPeerMessageKind::MultiTrxForSignature(multi_transaction) => {
+                    let bc = blockchain.lock().await;
+                    let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
+                    let results: Result<Vec<_>, _> = multi_transaction
+                        .trxs
+                        .into_iter()
+                        .map(|mut trx| {
+                            trx.verify_before_sign(sender_chain)?;
+                            if let Err(e) = trx.sign_as_witness(&mut keypair.signing_key) {
+                                tracing::error!("error signing trx {trx:?}");
+                                return Err(e);
+                            };
+                            Ok(trx)
+                        })
+                        .collect();
+                    if let Err(err) = results {
+                        let _ = swarm.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerMessage {
+                                sender_pubkey: keypair.u256_pubkey(),
+                                message: PeerToPeerMessageKind::Reject(err.to_string()),
+                            },
+                        );
+                        return;
+                    }
+
+                    let signed_multi_trxs = MultiTransaction {
+                        trxs: results.unwrap(),
+                    };
+                    if let Err(e) = signed_multi_trxs
+                        .verify_single_trx_with_fee_and_reward_before_sign(
+                            bc.get_account_chain(),
+                            sender_chain,
+                        )
+                    {
+                        let _ = swarm.behaviour_mut().request_response.send_response(
+                            channel,
+                            PeerToPeerMessage {
+                                sender_pubkey: keypair.u256_pubkey(),
+                                message: PeerToPeerMessageKind::Reject(e.to_string()),
+                            },
+                        );
+                        return;
+                    }
+                    tracing::debug!(
+                        "returning signed multi signed_multi_trxs: {signed_multi_trxs:?}"
+                    );
+                    _ = swarm.behaviour_mut().request_response.send_response(
+                        channel,
+                        PeerToPeerMessage {
+                            sender_pubkey: keypair.u256_pubkey(),
+                            message: PeerToPeerMessageKind::SignedMultiTrx(signed_multi_trxs),
+                        },
+                    );
+                }
+                PeerToPeerMessageKind::SignedMultiTrx(_multi_transaction) => {
+                    unreachable!("expected signed trx to always as response")
+                }
             },
             request_response::Message::Response {
                 request_id: _,
@@ -201,6 +259,24 @@ pub async fn handle_request_response_event(
                         return;
                     }
                     if let Err(e) = trx_pool.send(trx).await {
+                        tracing::error!("error sending trx to trx_pool: {e}");
+                        return;
+                    }
+                    tracing::debug!("sent trx to trx_pool");
+                }
+                PeerToPeerMessageKind::SignedMultiTrx(multi_transaction) => {
+                    tracing::debug!("signed multi_transaction received: {multi_transaction:?}");
+                    let blockchain = blockchain.lock().await;
+                    let account_chain = blockchain.get_account_chain();
+                    let identity: PublicKey = keypair.u256_pubkey();
+                    let peer_trx_chain = blockchain.get_ledger().get_transactions(identity);
+                    if let Err(e) = multi_transaction.verify(account_chain, peer_trx_chain) {
+                        tracing::info!(
+                            "peer {sender_pubkey} (as signer) gave faulty multi_transaction {multi_transaction:?} with error: {e}"
+                        );
+                        return;
+                    }
+                    if let Err(e) = trx_pool.send(multi_transaction).await {
                         tracing::error!("error sending trx to trx_pool: {e}");
                         return;
                     }

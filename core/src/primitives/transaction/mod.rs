@@ -192,7 +192,10 @@ impl Transaction {
         }
 
         let inner = crate::encode::serialize(&self.inner)?;
-        let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
+        let verifying_key = match self.kind {
+            Kind::Payment | Kind::Fee => VerifyingKey::from_bytes(&self.sender.unwrap().into())?,
+            Kind::Reward => VerifyingKey::from_bytes(&sender_trx_chain.owner.into())?,
+        };
         let signature: [u8; 64] = self.signature.unwrap().into();
         verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
 
@@ -222,7 +225,10 @@ impl Transaction {
         }
 
         let inner = crate::encode::serialize(&self.inner)?;
-        let verifying_key = VerifyingKey::from_bytes(&self.sender.unwrap().into())?;
+        let verifying_key = match self.kind {
+            Kind::Payment | Kind::Fee => VerifyingKey::from_bytes(&self.sender.unwrap().into())?,
+            Kind::Reward => VerifyingKey::from_bytes(&sender_trx_chain.unwrap().owner.into())?,
+        };
         let signature: [u8; 64] = self.signature.unwrap().into();
         verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
         if self.inner.amount > sender_trx_chain.unwrap().get_balance() {
@@ -232,7 +238,7 @@ impl Transaction {
     }
 
     pub fn verify_witness_signatures(&self, witnesss: Vec<&AccountRow>) -> Result<()> {
-        // TODO: calculate correct len
+        // TODO: check len according to the required len
         if self.witness_signatures.is_empty() {
             bail!("no witnesses have verified the transaction")
         }
@@ -288,7 +294,11 @@ impl Transaction {
         Ok(fee_trx)
     }
 
-    pub fn get_reward_trxs(&self, reward_receivers: &[PublicKey], keypair: &mut Keypair) -> Result<Vec<Transaction>> {
+    pub fn get_reward_trxs(
+        &self,
+        reward_receivers: &[PublicKey],
+        keypair: &mut Keypair,
+    ) -> Result<Vec<Transaction>> {
         reward_receivers
             .iter()
             .map(|r| {
