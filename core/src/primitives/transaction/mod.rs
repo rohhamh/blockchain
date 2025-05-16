@@ -1,9 +1,15 @@
-use std::hash::Hash as HashTrait;
+pub mod trx_data;
+pub use trx_data::*;
+
+pub mod trx_chain;
+pub use trx_chain::*;
+
+pub mod multi_transaction;
+pub use multi_transaction::*;
 
 use crate::{common::get_next_witnesses, crypto::keypair::Keypair};
 
 use super::{AccountChain, AccountRow, Hash};
-use crate::common::{deserialize_vec_option, serialize_vec_option};
 use anyhow::bail;
 use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
@@ -24,50 +30,24 @@ pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
-pub enum Version {
-    One,
+#[derive(Default, Debug, Clone, Serialize, Deserialize, Ord, PartialOrd, Eq, PartialEq)]
+pub enum Kind {
+    #[default]
+    Payment,
+    Fee,
+    Reward,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
-pub struct TxData {
-    pub version: Version,
-    pub nonce: u128,
-    pub amount: i128,
-    pub recipient: U256,
-    #[serde(
-        serialize_with = "serialize_vec_option",
-        deserialize_with = "deserialize_vec_option"
-    )]
-    pub data: Option<Vec<u8>>,
-}
-
-impl TxData {
-    pub fn new(
-        version: Version,
-        nonce: u128,
-        amount: i128,
-        recipient: U256,
-        data: Option<Vec<u8>>,
-    ) -> Self {
-        TxData {
-            version,
-            nonce,
-            amount,
-            recipient,
-            data,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct Transaction {
-    pub inner: TxData,
+    pub inner: TrxData,
     pub hash: Option<Hash>,
     pub sender: Option<U256>,
     pub signature: Option<U512>,
     pub witness_signatures: Vec<U512>,
     pub currency: String,
+    pub kind: Kind,
 }
 
 impl VecMerkleHash for Vec<Transaction> {}
@@ -95,12 +75,13 @@ impl PartialEq for Transaction {
 
 impl Transaction {
     pub fn new(
-        inner: TxData,
+        inner: TrxData,
         hash: Option<Hash>,
         signature: Option<U512>,
         sender: Option<U256>,
         witness_signatures: Vec<U512>,
         currency: String,
+        kind: Kind,
     ) -> Self {
         Transaction {
             inner,
@@ -109,10 +90,11 @@ impl Transaction {
             sender,
             witness_signatures,
             currency,
+            kind,
         }
     }
 
-    pub fn new_with_tx_data(inner: TxData) -> Transaction {
+    pub fn new_with_tx_data(inner: TrxData) -> Transaction {
         Transaction {
             inner,
             hash: None,
@@ -120,6 +102,7 @@ impl Transaction {
             sender: None,
             witness_signatures: Default::default(),
             currency: "default".to_string(),
+            kind: Default::default()
         }
     }
 
@@ -257,39 +240,10 @@ impl Transaction {
         }
         Ok(())
     }
-}
 
-#[derive(Default, Debug, Serialize, Deserialize)]
-pub struct TrxChain {
-    pub chain: Vec<Transaction>,
-}
-
-impl TrxChain {
-    pub fn new(chain: Vec<Transaction>) -> Self {
-        Self { chain }
-    }
-
-    pub fn push(&mut self, trx: Transaction) {
-        self.chain.push(trx);
-    }
-
-    pub fn get_last(&self) -> Option<&Transaction> {
-        self.chain.last()
-    }
-
-    // FIXME: is i128 enough?
-    // calculate actual balance instead of summing amounts of sent transactions
-
-    /// Finds the last transaction that was sent out and sums all transactions up until that point
-    /// This means that any incoming transactions that are not followed by an outgoing one will be
-    /// ignored. This is done to ensure consistency.
-    pub fn get_balance(&self) -> i128 {
-        // let last_outgoing_trx_idx = self.chain.iter().rposition(|r| r.inner.amount > 0);
-        // let last_outgoing_trx_idx = match last_outgoing_trx_idx {
-        //     Some(idx) => idx,
-        //     None => return 0,
-        // };
-        // self.chain[..last_outgoing_trx_idx + 1].iter().map(|r| r.inner.amount).sum()
-        -self.chain.iter().map(|r| r.inner.amount).sum::<i128>()
+    pub fn into_multi_transaction(self) -> MultiTransaction {
+        MultiTransaction {
+            trxs: vec![self]
+        }
     }
 }

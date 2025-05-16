@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::{api, network::p2p::BehaviourEvent};
+use anyhow::Result;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
@@ -53,7 +54,7 @@ impl<'a> EventLoop<'a> {
         mut self,
         mut api_rx: Receiver<api::types::Data>,
         mut http_server: JoinHandle<()>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         loop {
             select! {
                 event = self.swarm.select_next_some() => handlers::swarm::handle_event(
@@ -98,7 +99,7 @@ impl<'a> EventLoop<'a> {
         Ok(())
     }
 
-    pub async fn initiate_node(&mut self) -> anyhow::Result<()> {
+    pub async fn initiate_node(&mut self) -> Result<()> {
         self.try_wait_for_peers().await?;
         // FIXME: If two nodes start at the same time and initialize the blockchain,
         // both would become witness of group 0
@@ -113,7 +114,7 @@ impl<'a> EventLoop<'a> {
         Ok(())
     }
 
-    async fn try_wait_for_peers(&mut self) -> anyhow::Result<()> {
+    async fn try_wait_for_peers(&mut self) -> Result<()> {
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(5));
         tokio::pin!(sleep);
         tracing::info!("waiting for peers to be found");
@@ -169,7 +170,7 @@ impl<'a> EventLoop<'a> {
         }
     }
 
-    async fn get_live_account_table(&mut self) -> anyhow::Result<()> {
+    async fn get_live_account_table(&mut self) -> Result<()> {
         if let Err(err) = self.swarm.publish(
             &self.net,
             &serialize(&PublishMessage {

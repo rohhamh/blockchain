@@ -1,5 +1,5 @@
 use anyhow::Result;
-use libcore::primitives::transaction::{self, TxData};
+use libcore::primitives::transaction::{self, TrxData};
 use libp2p::futures::channel::oneshot;
 
 #[derive(Debug)]
@@ -21,9 +21,9 @@ impl Transaction {
     }
 }
 
-impl From<Transaction> for TxData {
+impl From<Transaction> for TrxData {
     fn from(value: Transaction) -> Self {
-        TxData::new(
+        TrxData::new(
             transaction::Version::One,
             0,
             value.amount,
