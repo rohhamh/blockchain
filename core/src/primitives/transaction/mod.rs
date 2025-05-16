@@ -16,20 +16,6 @@ use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 
-// TODO: this doesn't seem alright
-pub trait VecMerkleHash: IntoIterator<Item = Transaction> + Clone {
-    fn get_merkle_root(&self) -> Hash {
-        let mut hasher = Sha3_256::new();
-        self.clone().into_iter().for_each(|trx| {
-            hasher = hasher
-                .clone()
-                .chain_update(trx.clone().serialize().unwrap());
-        });
-        let hash: [u8; 32] = hasher.clone().finalize().into();
-        hash.into()
-    }
-}
-
 #[derive(Default, Debug, Clone, Serialize, Deserialize, Ord, PartialOrd, Eq, PartialEq)]
 pub enum Kind {
     #[default]
@@ -49,8 +35,6 @@ pub struct Transaction {
     pub currency: String,
     pub kind: Kind,
 }
-
-impl VecMerkleHash for Vec<Transaction> {}
 
 impl Ord for Transaction {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
