@@ -8,16 +8,16 @@ use tokio::sync::{broadcast, mpsc::Receiver, Mutex};
 
 use crate::common::indexed_vector::IndexedVector;
 
-pub struct TxPool(IndexedVector<primitives::Hash, Transaction>);
+pub struct MultiTrxPool(IndexedVector<primitives::Hash, MultiTransaction>);
 
-impl TxPool {
-    pub fn new() -> TxPool {
-        TxPool(IndexedVector::new(Box::new(
-            |tx: &Transaction| -> primitives::Hash { tx.hash.clone().unwrap() },
+impl MultiTrxPool {
+    pub fn new() -> MultiTrxPool {
+        MultiTrxPool(IndexedVector::new(Box::new(
+            |tx: &MultiTransaction| -> primitives::Hash { tx.id.into() },
         )))
     }
 
-    pub fn push(&mut self, tx: Transaction) {
+    pub fn push(&mut self, tx: MultiTransaction) {
         self.0.push(tx)
     }
 
@@ -25,16 +25,16 @@ impl TxPool {
         self.0.delete(hash);
     }
 
-    pub fn get(&self, hash: primitives::Hash) -> Option<&Transaction> {
+    pub fn get(&self, hash: primitives::Hash) -> Option<&MultiTransaction> {
         self.0.get(hash)
     }
 
-    pub fn get_mut(&mut self, hash: primitives::Hash) -> Option<&mut Transaction> {
+    pub fn get_mut(&mut self, hash: primitives::Hash) -> Option<&mut MultiTransaction> {
         self.0.get_mut(hash)
     }
 }
 
-impl Default for TxPool {
+impl Default for MultiTrxPool {
     fn default() -> Self {
         Self::new()
     }
@@ -46,7 +46,7 @@ pub async fn tx_pool_operation(
     keypair: Keypair,
     blockchain: Arc<Mutex<Blockchain>>,
 ) {
-    let mut trx_pool = TxPool::new();
+    let mut trx_pool = MultiTrxPool::new();
     tracing::info!("transaction pool initialized");
     loop {
         let data = pool_rx.recv().await;
@@ -97,13 +97,13 @@ pub async fn tx_pool_operation(
 
 #[cfg(test)]
 mod test {
-    use super::TxPool;
+    use super::MultiTrxPool;
     use libcore::primitives::{self, Transaction, TrxData, Version};
     use primitive_types::U256;
 
     #[test]
     fn test_tx_pool() {
-        let mut pool = TxPool::new();
+        let mut pool = MultiTrxPool::new();
         assert_eq!(pool.get(U256::zero().into()), None);
         let hash: primitives::Hash = U256::from(1).into();
         let trx = Transaction::new(
