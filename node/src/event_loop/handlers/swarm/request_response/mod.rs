@@ -17,7 +17,7 @@ pub async fn handle_request_response_event(
     net: &str,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
-    trx_pool: Sender<Transaction>,
+    trx_pool: Sender<MultiTransaction>,
     event: request_response::Event<PeerToPeerMessage, PeerToPeerMessage>,
 ) {
     if let request_response::Event::Message { peer, message } = event {

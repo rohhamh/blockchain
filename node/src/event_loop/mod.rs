@@ -27,8 +27,8 @@ pub struct EventLoop<'a> {
     swarm: &'a mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: Keypair,
-    tx_pool_sender: Sender<Transaction>,
-    tx_pool_brx: broadcast::Receiver<Transaction>,
+    tx_pool_sender: Sender<MultiTransaction>,
+    tx_pool_brx: broadcast::Receiver<MultiTransaction>,
 }
 
 impl<'a> EventLoop<'a> {

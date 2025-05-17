@@ -79,7 +79,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         .await;
 
     let (pool_tx, pool_rx) = node.trx_pool_channels;
-    let (pool_btx, pool_brx) = broadcast::channel::<Transaction>(32);
+    let (pool_btx, pool_brx) = broadcast::channel::<MultiTransaction>(32);
     let bc = node.blockchain.clone();
     tokio::spawn(async move { tx_pool_operation(pool_rx, pool_btx, keypair.clone(), bc).await });
 

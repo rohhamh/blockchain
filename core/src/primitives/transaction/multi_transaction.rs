@@ -1,4 +1,5 @@
 use anyhow::{bail, Result};
+use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
 use crate::{common::get_next_witnesses, primitives::AccountChain};
@@ -7,10 +8,18 @@ use super::{Transaction, TrxChain};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiTransaction {
+    pub id: U256,
     pub trxs: Vec<Transaction>,
 }
 
 impl MultiTransaction {
+    pub fn new(trxs: &[Transaction]) -> Self {
+        Self {
+            // TODO: do not unwrap
+            id: trxs.iter().fold(0.into(), |acc, t| acc ^ t.hash.clone().unwrap().into()),
+            trxs: trxs.to_vec(),
+        }
+    }
     pub fn verify_single_trx_with_fee_and_reward_before_sign(
         &self,
         account_chain: &AccountChain,

@@ -269,7 +269,7 @@ impl Transaction {
         let fee_trx = self.get_fee_trx(keypair)?;
         let reward_trxs = self.get_reward_trxs(witness_addrs, keypair)?;
         let trxs = [vec![self, fee_trx], reward_trxs].concat();
-        Ok(MultiTransaction { trxs })
+        Ok(MultiTransaction::new(&trxs))
     }
 
     pub fn get_fee_trx(&self, keypair: &mut Keypair) -> Result<Transaction> {

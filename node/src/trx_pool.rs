@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use libcore::{
     crypto::keypair::Keypair,
-    primitives::{self, Blockchain, Transaction},
+    primitives::{self, Blockchain, MultiTransaction, Transaction},
 };
 use tokio::sync::{broadcast, mpsc::Receiver, Mutex};
 
@@ -41,8 +41,8 @@ impl Default for TxPool {
 }
 
 pub async fn tx_pool_operation(
-    mut pool_rx: Receiver<Transaction>,
-    broadcast: broadcast::Sender<Transaction>,
+    mut pool_rx: Receiver<MultiTransaction>,
+    broadcast: broadcast::Sender<MultiTransaction>,
     keypair: Keypair,
     blockchain: Arc<Mutex<Blockchain>>,
 ) {
@@ -54,50 +54,52 @@ pub async fn tx_pool_operation(
             tracing::error!("pool rx sender is gone");
             return;
         }
-        let trx = data.unwrap();
-        if let Some(prev_trx) = trx_pool.get(trx.clone().hash.unwrap()) {
-            let pubkey = keypair.clone().u256_pubkey();
+        let mtrx = data.unwrap();
+        mtrx.trxs.iter().map(|trx| async {
+            if let Some(prev_trx) = trx_pool.get(trx.clone().hash.unwrap()) {
+                let pubkey = keypair.clone().u256_pubkey();
 
-            let bc = blockchain.lock().await;
-            let account_chain = bc.get_account_chain().clone();
-            let ledger = bc.get_ledger();
-            let our_chain = ledger.get_transactions(pubkey);
+                let bc = blockchain.lock().await;
+                let account_chain = bc.get_account_chain().clone();
+                let ledger = bc.get_ledger();
+                let our_chain = ledger.get_transactions(pubkey);
 
-            let mut updated_tx = prev_trx.clone();
+                let mut updated_tx = prev_trx.clone();
 
-            if trx.witness_signatures.is_empty() {
-                tracing::debug!("faulty signature for received trx: {trx:?}");
-                continue;
-            };
+                if trx.witness_signatures.is_empty() {
+                    tracing::debug!("faulty signature for received trx: {trx:?}");
+                    return
+                };
 
-            // TODO: it is assumed that the last one will be the newest signature, is that ok?
-            let sig = trx.witness_signatures.last().unwrap();
-            // TODO: we shouldn't add it before making sure the sender is among the witnesses
-            updated_tx.add_witness_signature(*sig);
+                // TODO: it is assumed that the last one will be the newest signature, is that ok?
+                let sig = trx.witness_signatures.last().unwrap();
+                // TODO: we shouldn't add it before making sure the sender is among the witnesses
+                updated_tx.add_witness_signature(*sig);
 
-            if let Err(e) = updated_tx.verify(&account_chain, our_chain) {
-                tracing::debug!("transaction not yet verified: {e}");
-                trx_pool.push(updated_tx.clone());
-            } else {
-                tracing::debug!("transaction verified, broadcasting");
-                let broadcast_result = broadcast.send(updated_tx.clone());
-                // TODO: what if it's not ok?
-                if broadcast_result.is_ok() {
-                    trx_pool.delete(updated_tx.clone().hash.unwrap());
+                if let Err(e) = updated_tx.verify(&account_chain, our_chain) {
+                    tracing::debug!("transaction not yet verified: {e}");
+                    trx_pool.push(updated_tx.clone());
+                } else {
+                    tracing::debug!("transaction verified, broadcasting");
+                    let broadcast_result = broadcast.send(updated_tx.clone());
+                    // TODO: what if it's not ok?
+                    if broadcast_result.is_ok() {
+                        trx_pool.delete(updated_tx.clone().hash.unwrap());
+                    }
                 }
+            } else {
+                tracing::debug!("adding new transaction to pool");
+                trx_pool.push(trx);
             }
-        } else {
-            tracing::debug!("adding new transaction to pool");
-            trx_pool.push(trx);
-        }
+        });
     }
 }
 
 #[cfg(test)]
 mod test {
+    use super::TxPool;
     use libcore::primitives::{self, Transaction, TrxData, Version};
     use primitive_types::U256;
-    use super::TxPool;
 
     #[test]
     fn test_tx_pool() {
