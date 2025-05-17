@@ -8,7 +8,7 @@ pub mod trx_pool;
 
 use bootstrap::bootstrap;
 use clap::Parser;
-use libcore::primitives::{self, Transaction};
+use libcore::primitives::{self, MultiTransaction};
 use std::sync::Arc;
 use tokio::sync::{
     mpsc::{Receiver, Sender},
@@ -23,7 +23,10 @@ struct NodeContext {
     blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
     keypair: libcore::crypto::keypair::Keypair,
     api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
-    trx_pool_channels: (Sender<primitives::Transaction>, Receiver<Transaction>),
+    trx_pool_channels: (
+        Sender<primitives::MultiTransaction>,
+        Receiver<MultiTransaction>,
+    ),
     swarm: network::p2p::Swarm,
     net: String,
 }

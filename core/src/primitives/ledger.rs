@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Transaction, TrxChain};
+use super::{MultiTransaction, Transaction, TrxChain};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Ledger(pub HashMap<super::PublicKey, TrxChain>);
@@ -30,6 +30,10 @@ impl Ledger {
 
         trx.inner.amount *= -1;
         self.push_transaction(recipient, trx);
+    }
+
+    pub fn add_from_multi_transaction(&mut self, _mtrx: MultiTransaction) {
+        todo!()
     }
 
     pub fn contains_account(&self, identity: super::PublicKey) -> bool {

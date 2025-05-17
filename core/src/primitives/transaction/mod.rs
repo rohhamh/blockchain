@@ -261,6 +261,10 @@ impl Transaction {
         Ok(())
     }
 
+    pub fn into_multi_transaction(self) -> MultiTransaction {
+        MultiTransaction::new(&vec![self])
+    }
+
     pub fn into_trx_with_fee_and_rewards(
         self,
         keypair: &mut Keypair,

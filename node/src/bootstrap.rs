@@ -16,7 +16,7 @@ use crate::{
 };
 use libcore::{
     crypto::keypair::Keypair,
-    primitives::{Blockchain, Transaction},
+    primitives::{Blockchain, MultiTransaction},
 };
 
 impl NodeContext {

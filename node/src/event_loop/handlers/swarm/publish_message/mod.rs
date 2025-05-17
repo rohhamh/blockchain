@@ -21,16 +21,16 @@ pub async fn handle_publish_message(
     peer_id: PeerId,
 ) {
     match message {
-        PublishMessageKind::Transaction(tx) => {
+        PublishMessageKind::Transaction(trx) => {
             let mut bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain();
             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-            if let Err(e) = tx.verify(account_chain, sender_chain) {
+            if let Err(e) = trx.verify(account_chain, sender_chain) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }
             let ledger = bc.get_ledger_mut();
-            ledger.add_transactions(tx);
+            ledger.add_transactions(trx);
             tracing::debug!("pushed transaction to ledger");
         }
         PublishMessageKind::GetAccountChainSize => {
@@ -81,5 +81,17 @@ pub async fn handle_publish_message(
                 let _ = account_table.add(account_row);
             }
         }
+        PublishMessageKind::MultiTransaction(mtrx) => {
+            let mut bc = blockchain.lock().await;
+            let account_chain = bc.get_account_chain();
+            let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
+            if let Err(e) = mtrx.verify(account_chain, sender_chain) {
+                tracing::debug!("faulty transaction from peer {peer_id}: {e}");
+                return;
+            }
+            let ledger = bc.get_ledger_mut();
+            ledger.add_from_multi_transaction(mtrx);
+            tracing::debug!("pushed transaction to ledger");
+        },
     }
 }

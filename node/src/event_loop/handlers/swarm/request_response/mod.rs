@@ -2,7 +2,7 @@ use libcore::{
     crypto::keypair::{Keypair, Signature},
     primitives::{
         AccountChain, AccountRow, Blockchain, MultiTransaction, PeerToPeerMessage,
-        PeerToPeerMessageKind, PublicKey, Transaction,
+        PeerToPeerMessageKind, PublicKey,
     },
 };
 use libp2p::request_response;
@@ -170,9 +170,7 @@ pub async fn handle_request_response_event(
                         return;
                     }
 
-                    let signed_multi_trxs = MultiTransaction {
-                        trxs: results.unwrap(),
-                    };
+                    let signed_multi_trxs = MultiTransaction::new(&results.unwrap());
                     if let Err(e) = signed_multi_trxs
                         .verify_single_trx_with_fee_and_reward_before_sign(
                             bc.get_account_chain(),
@@ -258,11 +256,7 @@ pub async fn handle_request_response_event(
                         );
                         return;
                     }
-                    if let Err(e) = trx_pool.send(trx).await {
-                        tracing::error!("error sending trx to trx_pool: {e}");
-                        return;
-                    }
-                    tracing::debug!("sent trx to trx_pool");
+                    todo!()
                 }
                 PeerToPeerMessageKind::SignedMultiTrx(multi_transaction) => {
                     tracing::debug!("signed multi_transaction received: {multi_transaction:?}");

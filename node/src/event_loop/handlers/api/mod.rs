@@ -4,7 +4,7 @@ use anyhow::bail;
 use libcore::{
     crypto::keypair::Keypair,
     primitives::{
-        self, AccountRow, Blockchain, PeerToPeerMessage, PeerToPeerMessageKind, Transaction,
+        self, AccountRow, Blockchain, MultiTransaction, PeerToPeerMessage, PeerToPeerMessageKind,
     },
 };
 use tokio::sync::{mpsc::Sender, Mutex};
@@ -20,7 +20,7 @@ pub async fn handle_command(
     _net: String,
     blockchain: &mut Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
-    tx_pool: Sender<Transaction>,
+    trx_pool: Sender<MultiTransaction>,
     message: Data,
 ) {
     let result = async {
@@ -30,18 +30,20 @@ pub async fn handle_command(
                     bail!("invalid recipient address");
                 }
 
-                let mut tx = primitives::Transaction::new_with_tx_data(api_trx.into());
-                tx.sign_and_set_sender(keypair)?;
-                tx.hash()?;
+                let mut trx = primitives::Transaction::new_with_tx_data(api_trx.into());
+                trx.sign_and_set_sender(keypair)?;
+                trx.hash()?;
 
                 let bc = blockchain.lock().await;
                 let pubkey = keypair.signing_key.verifying_key().as_bytes().into();
                 let ledger = bc.get_ledger();
                 let our_chain = ledger.get_transactions(pubkey);
-                tx.verify_before_sign(our_chain)?;
+                trx.verify_before_sign(our_chain)?;
                 let witnesses =
                     get_trx_chain_next_witnesses(bc.get_account_chain(), our_chain.unwrap())?;
-                if let Err(e) = tx_pool.send(tx.clone()).await {
+                let witness_addrs = witnesses.iter().map(|w| w.public_key).collect::<Vec<_>>();
+                let mtrx = trx.into_trx_with_fee_and_rewards(keypair, &witness_addrs)?;
+                if let Err(e) = trx_pool.send(mtrx.clone()).await {
                     bail!(e)
                 }
                 witnesses.iter().for_each(|witness: &&AccountRow| {
@@ -53,7 +55,7 @@ pub async fn handle_command(
                         &witness.as_libp2p_peer_id(),
                         PeerToPeerMessage {
                             sender_pubkey: keypair.u256_pubkey(),
-                            message: PeerToPeerMessageKind::TrxForSignature(tx.clone()),
+                            message: PeerToPeerMessageKind::MultiTrxForSignature(mtrx.clone()),
                         },
                     );
                 });

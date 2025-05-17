@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use libcore::{
     encode,
-    primitives::{Blockchain, PublishMessage, Transaction},
+    primitives::{Blockchain, MultiTransaction, PublishMessage},
 };
 use libp2p::{gossipsub, mdns, swarm::SwarmEvent};
 use tokio::sync::{mpsc::Sender, Mutex};
@@ -16,7 +16,7 @@ pub async fn handle_event(
     swarm: &mut Swarm,
     blockchain: &mut Arc<Mutex<Blockchain>>,
     event: SwarmEvent<BehaviourEvent>,
-    tx_pool: Sender<Transaction>,
+    trx_pool: Sender<MultiTransaction>,
 ) {
     tracing::debug!("new event {:?}", event);
     match event {
@@ -79,7 +79,7 @@ pub async fn handle_event(
                 &topic,
                 blockchain.clone(),
                 &mut keypair,
-                tx_pool.clone(),
+                trx_pool.clone(),
                 request_response_event,
             )
             .await;

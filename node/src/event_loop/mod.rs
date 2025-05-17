@@ -5,7 +5,7 @@ use anyhow::Result;
 use libcore::{
     crypto::keypair::Keypair,
     encode::serialize,
-    primitives::{Blockchain, PublishMessage, PublishMessageKind, Transaction},
+    primitives::{Blockchain, MultiTransaction, PublishMessage, PublishMessageKind},
 };
 use libp2p::{futures::StreamExt, mdns, request_response, swarm::SwarmEvent};
 use tokio::{
@@ -27,8 +27,8 @@ pub struct EventLoop<'a> {
     swarm: &'a mut Swarm,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: Keypair,
-    tx_pool_sender: Sender<MultiTransaction>,
-    tx_pool_brx: broadcast::Receiver<MultiTransaction>,
+    trx_pool_sender: Sender<MultiTransaction>,
+    trx_pool_brx: broadcast::Receiver<MultiTransaction>,
 }
 
 impl<'a> EventLoop<'a> {
@@ -37,16 +37,16 @@ impl<'a> EventLoop<'a> {
         net: String,
         blockchain: Arc<Mutex<Blockchain>>,
         keypair: Keypair,
-        tx_pool_sender: Sender<Transaction>,
-        tx_pool_brx: broadcast::Receiver<Transaction>,
+        tx_pool_sender: Sender<MultiTransaction>,
+        tx_pool_brx: broadcast::Receiver<MultiTransaction>,
     ) -> EventLoop<'a> {
         Self {
             swarm,
             net,
             blockchain,
             keypair,
-            tx_pool_sender,
-            tx_pool_brx,
+            trx_pool_sender: tx_pool_sender,
+            trx_pool_brx: tx_pool_brx,
         }
     }
 
@@ -61,29 +61,29 @@ impl<'a> EventLoop<'a> {
                     self.swarm,
                     &mut self.blockchain,
                     event,
-                    self.tx_pool_sender.clone()
+                    self.trx_pool_sender.clone()
                 ).await,
-                msg = api_rx.recv() => if let Some(message) = msg {
+                api_cmd = api_rx.recv() => if let Some(message) = api_cmd {
                     handlers::api::handle_command(
                         self.swarm,
                         self.net.clone(),
                         &mut self.blockchain,
                         &mut self.keypair,
-                        self.tx_pool_sender.clone(),
+                        self.trx_pool_sender.clone(),
                         message
                     ).await
                 },
-                msg = self.tx_pool_brx.recv() => if msg.is_ok() {
-                    let trx = msg.unwrap();
+                msg = self.trx_pool_brx.recv() => if msg.is_ok() {
+                    let mtrx = msg.unwrap();
                     let mut bc = self.blockchain.lock().await;
                     let ledger = bc.get_ledger_mut();
-                    ledger.add_transactions(trx.clone());
+                    ledger.add_from_multi_transaction(mtrx.clone());
                     tracing::info!("publishing tx_pool forwarded transaction");
                     let _ = self.swarm.publish(
                         &self.net,
                         &serialize(&PublishMessage {
                             sender_pubkey: self.keypair.u256_pubkey(),
-                            message: PublishMessageKind::Transaction(trx),
+                            message: PublishMessageKind::MultiTransaction(mtrx),
                         })?
                     );
                 },
@@ -205,7 +205,7 @@ impl<'a> EventLoop<'a> {
                             &self.net,
                             self.blockchain.clone(),
                             &mut self.keypair,
-                            self.tx_pool_sender.clone(),
+                            self.trx_pool_sender.clone(),
                             request_response::Event::Message { peer, message }
                         ).await;
                     } else {
