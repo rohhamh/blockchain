@@ -39,17 +39,21 @@ pub async fn handle_command(
                 let ledger = bc.get_ledger();
                 let our_chain = ledger.get_transactions(pubkey);
                 trx.verify_before_sign(our_chain)?;
-                let witnesses =
-                    get_trx_chain_next_witnesses(bc.get_account_chain(), our_chain.unwrap())?;
+                let witnesses = get_trx_chain_next_witnesses(
+                    bc.get_account_chain(),
+                    our_chain.unwrap(),
+                    keypair.u256_pubkey(),
+                )?;
                 let witness_addrs = witnesses.iter().map(|w| w.public_key).collect::<Vec<_>>();
                 let mtrx = trx.into_trx_with_fee_and_rewards(keypair, &witness_addrs)?;
                 if let Err(e) = trx_pool.send(mtrx.clone()).await {
+                    tracing::error!("error send trx_pool: {e}");
                     bail!(e)
                 }
                 witnesses.iter().for_each(|witness: &&AccountRow| {
                     tracing::debug!(
                         "peer {} was chosen as witness for this transaction",
-                        witness.public_key
+                        witness.as_libp2p_peer_id()
                     );
                     swarm.behaviour_mut().request_response.send_request(
                         &witness.as_libp2p_peer_id(),

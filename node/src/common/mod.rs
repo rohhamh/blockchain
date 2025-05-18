@@ -4,7 +4,7 @@ use anyhow::{bail, Result};
 use libcore::common::get_next_witnesses;
 use libcore::encode::serialize;
 use libcore::primitives::{
-    AccountChain, AccountRow, Blockchain, PublishMessage, PublishMessageKind, TrxChain,
+    AccountChain, AccountRow, Blockchain, PublicKey, PublishMessage, PublishMessageKind, TrxChain,
 };
 use primitive_types::U256;
 use std::io::{Read, Write};
@@ -37,13 +37,14 @@ pub fn get_keypair(data_dir: String) -> Result<Keypair> {
     assert_eq!(key_file.metadata()?.len(), 32);
     let mut key_bytes: [u8; 32] = [0; 32];
     let _ = key_file.read_exact(&mut key_bytes);
-    let pubkey: U256 = key_bytes.into();
+    let keypair = Keypair::from_bytes(key_bytes);
+    let pubkey: U256 = keypair.u256_pubkey();
     tracing::info!(
         "recovered key from {}, key: {}",
         data_dir,
         serde_json::to_value(pubkey).unwrap()
     );
-    Ok(Keypair::from_bytes(key_bytes))
+    Ok(keypair)
 }
 
 pub fn add_self_account_row(
@@ -66,7 +67,10 @@ pub fn add_self_account_row(
 }
 
 // TODO: add group support
-pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> Result<Vec<&AccountRow>> {
+pub fn get_account_chain_next_witnesses(
+    chain: &AccountChain,
+    identity: PublicKey,
+) -> Result<Vec<&AccountRow>> {
     let Some(last_account) = chain.accounts().last() else {
         bail!("empty account chain");
     };
@@ -78,7 +82,16 @@ pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> Result<Vec<&Acc
     let seed = pubkey_array
         .into_iter()
         .fold(0u64, |acc, subarray| acc ^ subarray);
-    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+
+    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+    if let Some(row) = chain.get_account_row(&identity) {
+        // TODO: do not unwrap?
+        range.remove(row.id_in_group.try_into().unwrap());
+    }
+    if range.is_empty() {
+        tracing::debug!("not enough peers in account_chain: {chain:?}");
+        bail!("not enough peers to choose from")
+    }
 
     get_next_witnesses(chain, seed, witness_count_to_choose, range)
 }
@@ -86,6 +99,7 @@ pub fn get_account_chain_next_witnesses(chain: &AccountChain) -> Result<Vec<&Acc
 pub fn get_trx_chain_next_witnesses<'a>(
     account_chain: &'a AccountChain,
     trx_chain: &'a TrxChain,
+    identity: PublicKey,
 ) -> Result<Vec<&'a AccountRow>> {
     let Some(last_account) = account_chain.accounts().last() else {
         bail!("empty account chain");
@@ -93,7 +107,18 @@ pub fn get_trx_chain_next_witnesses<'a>(
     let Some(last_trx) = trx_chain.get_last() else {
         bail!("empty trx chain");
     };
-    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+
+    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
+    if let Some(row) = account_chain.get_account_row(&identity) {
+        // TODO: do not unwrap?
+        range.remove(row.id_in_group.try_into().unwrap());
+    }
+
+    if range.is_empty() {
+        tracing::debug!("not enough peers in account_chain: {account_chain:?}");
+        bail!("not enough peers to choose from")
+    }
+
     let seed = last_trx.hash.clone().unwrap().low_u64();
 
     get_next_witnesses(account_chain, seed, 1, range)
