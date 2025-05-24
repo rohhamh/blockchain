@@ -107,12 +107,26 @@ pub async fn handle_event(
         SwarmEvent::ListenerClosed { listener_id, addresses, reason } => {
             tracing::debug!("closed listen addresses {addresses:?}, id: {listener_id}, reason: {reason:?}")
         },
-        SwarmEvent::ListenerError { listener_id, error } => todo!(),
-        SwarmEvent::Dialing { peer_id, connection_id } => todo!(),
-        SwarmEvent::NewExternalAddrCandidate { address } => todo!(),
-        SwarmEvent::ExternalAddrConfirmed { address } => todo!(),
-        SwarmEvent::ExternalAddrExpired { address } => todo!(),
-        SwarmEvent::NewExternalAddrOfPeer { peer_id, address } => todo!(),
-        _ => todo!(),
+        SwarmEvent::ListenerError { listener_id, error } => {
+            tracing::debug!("listener {listener_id} error: {error}")
+        },
+        SwarmEvent::Dialing { peer_id, connection_id } => {
+            tracing::debug!("dialing peer {peer_id:?} error, connection_id: {connection_id}")
+        },
+        SwarmEvent::NewExternalAddrCandidate { address } => {
+            tracing::debug!("new external address candidate: {address}")
+        },
+        SwarmEvent::ExternalAddrConfirmed { address } => {
+            tracing::debug!("external address confirmed: {address}")
+        },
+        SwarmEvent::ExternalAddrExpired { address } => {
+            tracing::debug!("external address expired: {address}")
+        },
+        SwarmEvent::NewExternalAddrOfPeer { peer_id, address } => {
+            tracing::debug!("new external address for peer {peer_id}: {address}")
+        },
+        _ => {
+            tracing::warn!("unhandled gossipevent: {event:?}")
+        },
     }
 }
