@@ -69,8 +69,8 @@ impl Transaction {
         Transaction {
             inner,
             hash,
-            signature,
             sender,
+            signature,
             witness_signatures,
             currency,
             kind,
@@ -284,15 +284,16 @@ impl Transaction {
             [0u8; 1][..].into(),
             None,
         );
-        let mut fee_trx = Transaction::new(
+        let mut fee_trx = Transaction {
             inner,
-            None,
-            None,
-            self.sender,
-            vec![],
-            Default::default(),
-            Kind::Fee,
-        );
+            hash: None,
+            sender: self.sender,
+            signature: None,
+            witness_signatures: vec![],
+            currency: "default".to_string(),
+            kind: Kind::Fee,
+        };
+
         fee_trx.sign_and_set_sender(keypair)?;
         fee_trx.hash()?;
         Ok(fee_trx)
@@ -306,14 +307,23 @@ impl Transaction {
         reward_receivers
             .iter()
             .map(|r| {
-                let inner = TrxData::new(self.inner.version.clone(), self.inner.nonce, 1, *r, None);
+                let amount = 1;
+                let recipient = *r;
+                let inner = TrxData::new(
+                    self.inner.version.clone(),
+                    self.inner.nonce,
+                    amount,
+                    recipient,
+                    None,
+                );
+                let sender = Some([0u8, 1][..].into());
                 let mut reward = Transaction::new(
                     inner,
                     None,
                     None,
-                    Some([0u8, 1][..].into()),
+                    sender,
                     vec![],
-                    Default::default(),
+                    "default".to_string(),
                     Kind::Reward,
                 );
                 reward.hash()?;

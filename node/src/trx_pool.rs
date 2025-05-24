@@ -54,14 +54,14 @@ pub async fn tx_pool_operation(
         let data = pool_rx.recv().await;
         if data.is_none() {
             tracing::error!("pool rx sender is gone");
-            return;
+            continue;
         }
         let mtrx = data.unwrap();
 
         let Some(prev_mtrx) = trx_pool.get(mtrx.id) else {
             tracing::debug!("adding new transaction to pool");
             trx_pool.push(mtrx);
-            return;
+            continue;
         };
         let updated_mtrxs: Result<Vec<_>, _> = mtrx
             .trxs
@@ -84,7 +84,7 @@ pub async fn tx_pool_operation(
             .collect();
 
         if let Err(_e) = updated_mtrxs {
-            return;
+            continue;
         }
 
         let pubkey = keypair.clone().u256_pubkey();

@@ -67,6 +67,7 @@ pub async fn handle_command(
                         witness.as_libp2p_peer_id()
                     );
                 });
+                tracing::trace!("mtrx: {mtrx:?}");
                 Ok(())
             }
         }

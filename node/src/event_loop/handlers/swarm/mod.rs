@@ -71,7 +71,6 @@ pub async fn handle_event(
             .await;
         }
         SwarmEvent::Behaviour(BehaviourEvent::RequestResponse(request_response_event)) => {
-            tracing::debug!("got request_response event {request_response_event:?}");
             let topic = swarm.topic.clone();
             let mut keypair = swarm.keypair.clone();
             request_response::handle_request_response_event(
@@ -84,8 +83,36 @@ pub async fn handle_event(
             )
             .await;
         }
-        _ => {
-            tracing::debug!("ignoring event: {event:?}")
-        }
+        SwarmEvent::ConnectionEstablished { peer_id, connection_id, .. } => {
+            tracing::debug!("connection {connection_id} to {peer_id} established")
+        },
+        SwarmEvent::ConnectionClosed { peer_id, connection_id, cause, .. } => {
+            tracing::debug!("connection {connection_id} to {peer_id} closed, cause: {cause:?}")
+        },
+        SwarmEvent::IncomingConnection { connection_id, local_addr, send_back_addr } => {
+            tracing::debug!("incoming connection {connection_id} from {local_addr} with send_back_addr {send_back_addr}")
+        },
+        SwarmEvent::IncomingConnectionError { connection_id, local_addr, send_back_addr, error } => {
+            tracing::debug!("incoming connection {connection_id} from {local_addr} with send_back_addr {send_back_addr} error: {error}")
+        },
+        SwarmEvent::OutgoingConnectionError { connection_id, peer_id, error } => {
+            tracing::debug!("outgoing connection {connection_id} to {peer_id:?} error: {error}")
+        },
+        SwarmEvent::NewListenAddr { listener_id, address } => {
+            tracing::debug!("new listen address {address}, id: {listener_id}")
+        },
+        SwarmEvent::ExpiredListenAddr { listener_id, address } => {
+            tracing::debug!("expired listen address {address}, id: {listener_id}")
+        },
+        SwarmEvent::ListenerClosed { listener_id, addresses, reason } => {
+            tracing::debug!("closed listen addresses {addresses:?}, id: {listener_id}, reason: {reason:?}")
+        },
+        SwarmEvent::ListenerError { listener_id, error } => todo!(),
+        SwarmEvent::Dialing { peer_id, connection_id } => todo!(),
+        SwarmEvent::NewExternalAddrCandidate { address } => todo!(),
+        SwarmEvent::ExternalAddrConfirmed { address } => todo!(),
+        SwarmEvent::ExternalAddrExpired { address } => todo!(),
+        SwarmEvent::NewExternalAddrOfPeer { peer_id, address } => todo!(),
+        _ => todo!(),
     }
 }
