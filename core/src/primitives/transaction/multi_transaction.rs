@@ -6,10 +6,16 @@ use crate::{common::get_next_witnesses, primitives::AccountChain};
 
 use super::{Transaction, TrxChain};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct MultiTransaction {
     pub id: U256,
     pub trxs: Vec<Transaction>,
+}
+
+impl PartialEq for MultiTransaction {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
 }
 
 impl MultiTransaction {

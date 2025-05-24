@@ -55,12 +55,16 @@ pub async fn handle_command(
                         "peer {} was chosen as witness for this transaction",
                         witness.as_libp2p_peer_id()
                     );
-                    swarm.behaviour_mut().request_response.send_request(
+                    let id = swarm.behaviour_mut().request_response.send_request(
                         &witness.as_libp2p_peer_id(),
                         PeerToPeerMessage {
                             sender_pubkey: keypair.u256_pubkey(),
                             message: PeerToPeerMessageKind::MultiTrxForSignature(mtrx.clone()),
                         },
+                    );
+                    tracing::debug!(
+                        "peer {} was sent the mtrx, outbound request id: {id}",
+                        witness.as_libp2p_peer_id()
                     );
                 });
                 Ok(())
