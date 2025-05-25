@@ -181,7 +181,7 @@ impl Transaction {
             Kind::Reward => {
                 if !witnesses
                     .iter()
-                    .any(|w| self.inner.recipient == w.witness_id)
+                    .any(|w| self.inner.recipient == w.public_key)
                 {
                     bail!("bad recipient for reward transaction")
                 }
@@ -281,7 +281,7 @@ impl Transaction {
             self.inner.version.clone(),
             self.inner.nonce,
             1,
-            [0u8; 1][..].into(),
+            U256::zero(),
             vec![].into(),
         );
         let mut fee_trx = Transaction {
@@ -316,7 +316,7 @@ impl Transaction {
                     recipient,
                     vec![].into(),
                 );
-                let sender = Some([0u8, 1][..].into());
+                let sender = Some(U256::zero());
                 let mut reward = Transaction::new(
                     inner,
                     None,

@@ -32,8 +32,16 @@ impl Ledger {
         self.push_transaction(recipient, trx);
     }
 
-    pub fn add_from_multi_transaction(&mut self, _mtrx: MultiTransaction) {
-        todo!()
+    pub fn add_from_multi_transaction(&mut self, mtrx: MultiTransaction) {
+        for mut trx in mtrx.trxs {
+            match trx.kind {
+                super::Kind::Payment | super::Kind::Fee => self.add_transactions(trx),
+                super::Kind::Reward => {
+                    trx.inner.amount *= -1;
+                    self.push_transaction(trx.inner.recipient, trx);
+                }
+            }
+        }
     }
 
     pub fn contains_account(&self, identity: super::PublicKey) -> bool {
