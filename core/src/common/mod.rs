@@ -8,6 +8,7 @@ use serde::{Deserializer, Serializer};
 
 use crate::primitives::{AccountChain, AccountRow};
 
+// FIXME: it failed in mtrx with None for fee and reward data
 pub fn serialize_vec_option<S>(
     maybe_vec: &Option<Vec<u8>>,
     serializer: S,

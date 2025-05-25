@@ -282,7 +282,7 @@ impl Transaction {
             self.inner.nonce,
             1,
             [0u8; 1][..].into(),
-            None,
+            vec![].into(),
         );
         let mut fee_trx = Transaction {
             inner,
@@ -314,7 +314,7 @@ impl Transaction {
                     self.inner.nonce,
                     amount,
                     recipient,
-                    None,
+                    vec![].into(),
                 );
                 let sender = Some([0u8, 1][..].into());
                 let mut reward = Transaction::new(
