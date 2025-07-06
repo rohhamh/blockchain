@@ -31,14 +31,14 @@ pub async fn handle_command(
                 }
 
                 let mut trx = primitives::Transaction::new_with_tx_data(api_trx.into());
-                trx.sign_and_set_sender(keypair)?;
+                trx.sign_and_set_sender(&mut keypair.signing_key)?;
                 trx.hash()?;
 
                 let bc = blockchain.lock().await;
                 let pubkey = keypair.signing_key.verifying_key().as_bytes().into();
                 let ledger = bc.get_ledger();
                 let our_chain = ledger.get_transactions(pubkey);
-                trx.verify_before_sign(our_chain)?;
+                trx.verify_before_witness_sign(our_chain)?;
                 let witnesses = get_trx_chain_next_witnesses(
                     bc.get_account_chain(),
                     our_chain.unwrap(),

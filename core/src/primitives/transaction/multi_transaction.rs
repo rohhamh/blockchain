@@ -8,7 +8,10 @@ use super::{Transaction, TrxChain};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq)]
 pub struct MultiTransaction {
+    /// The ID of a `MultiTransaction`
     pub id: U256,
+
+    /// The transactions vector of a `MultiTransaction`
     pub trxs: Vec<Transaction>,
 }
 
@@ -56,7 +59,7 @@ impl MultiTransaction {
         let mut payment_transaction: Option<&Transaction> = None;
 
         for trx in self.trxs.iter() {
-            trx.verify_before_sign(Some(sender_trx_chain))?;
+            trx.verify_before_witness_sign(Some(sender_trx_chain))?;
             match trx.kind {
                 super::Kind::Payment => {
                     if payment_pass {

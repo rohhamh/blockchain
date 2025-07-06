@@ -28,6 +28,8 @@ impl From<Transaction> for TrxData {
             0,
             value.amount,
             value.recipient.as_slice().into(),
+            Default::default(),
+            None,
             value.data.map(|d| d.as_bytes().to_vec()),
         )
     }

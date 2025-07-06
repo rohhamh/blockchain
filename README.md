@@ -10,7 +10,7 @@
 > if self not in account_chain we should publish self,
 > or on the receiving nodes, if the sender had never been seen before,
 > they should sign the account info too and return it
-3. Multi Transaction and outgoing trx sorting
+3. ~Multi Transaction~ and incoming trx sorting
 4. Test and verify NAT traversal
 5. Gas fee and validator compensation
 > for each transaction some coins must be transferred to account 0x0 from the sender
@@ -19,5 +19,5 @@
 7. Fix TODO and FIXME comments
 8. Add actual verification of data
 9. Persist data
-10. EVM
+10. VM
 11. Swap pool support

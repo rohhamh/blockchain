@@ -98,7 +98,7 @@ impl AccountChain {
         Ok(())
     }
 
-    pub fn get_group_tenants(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
+    pub fn get_group_members(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
             // FIXME: this seems wrong
             return self.index_by_group.get(account_idx);

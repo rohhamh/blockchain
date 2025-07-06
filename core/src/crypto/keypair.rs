@@ -18,6 +18,7 @@ impl Keypair {
         }
     }
 
+    /// Get primitive_types::U256 from Keypair
     pub fn u256_pubkey(&self) -> U256 {
         self.signing_key.verifying_key().as_bytes().into()
     }

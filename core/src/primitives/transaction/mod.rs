@@ -89,31 +89,27 @@ impl Transaction {
         }
     }
 
-    pub fn sign(&self, key: &mut SigningKey) -> Result<[u8; 64]> {
+    pub fn sign_inner(&self, key: &mut SigningKey) -> Result<[u8; 64]> {
         let inner = crate::encode::serialize(&self.inner)?;
         let signature = key.sign(&inner).to_bytes();
         Ok(signature)
     }
 
     pub fn sign_as_witness(&mut self, key: &mut SigningKey) -> Result<[u8; 64]> {
-        let inner = crate::encode::serialize(&self.inner)?;
-        let signature = key.sign(&inner).to_bytes();
+        let signature = self.sign_inner(key)?;
         self.witness_signatures.push(signature.into());
         Ok(signature)
     }
 
     pub fn sign_as_sender(&mut self, key: &mut SigningKey) -> Result<[u8; 64]> {
-        let inner = crate::encode::serialize(&self.inner)?;
-        let signature = key.sign(&inner).to_bytes();
+        let signature = self.sign_inner(key)?;
         self.signature = Some(signature.into());
         Ok(signature)
     }
 
-    pub fn sign_and_set_sender(&mut self, keypair: &mut Keypair) -> Result<[u8; 64]> {
-        let inner = crate::encode::serialize(&self.inner)?;
-        let signature = keypair.signing_key.sign(&inner).to_bytes();
-        self.signature = Some(signature.into());
-        let verifying_key: &[u8; 32] = &keypair.signing_key.verifying_key().to_bytes();
+    pub fn sign_and_set_sender(&mut self, key: &mut SigningKey) -> Result<[u8; 64]> {
+        let signature = self.sign_as_sender(key)?;
+        let verifying_key: &[u8; 32] = &key.verifying_key().to_bytes();
         self.sender = Some(verifying_key.into());
         Ok(signature)
     }
@@ -213,7 +209,9 @@ impl Transaction {
         Ok(())
     }
 
-    pub fn verify_before_sign(&self, sender_trx_chain: Option<&TrxChain>) -> Result<()> {
+    // TODO: must also sort and verify the incoming transactions between this and the previous
+    // outgoing one
+    pub fn verify_before_witness_sign(&self, sender_trx_chain: Option<&TrxChain>) -> Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
         }
@@ -282,6 +280,8 @@ impl Transaction {
             self.inner.nonce,
             1,
             U256::zero(),
+            Default::default(),
+            None,
             vec![].into(),
         );
         let mut fee_trx = Transaction {
@@ -294,7 +294,7 @@ impl Transaction {
             kind: Kind::Fee,
         };
 
-        fee_trx.sign_and_set_sender(keypair)?;
+        fee_trx.sign_and_set_sender(&mut keypair.signing_key)?;
         fee_trx.hash()?;
         Ok(fee_trx)
     }
@@ -314,6 +314,8 @@ impl Transaction {
                     self.inner.nonce,
                     amount,
                     recipient,
+                    Default::default(),
+                    None,
                     vec![].into(),
                 );
                 let sender = Some(U256::zero());

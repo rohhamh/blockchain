@@ -137,7 +137,7 @@ pub async fn handle_request_response_event(
 
                         let bc = blockchain.lock().await;
                         let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-                        if let Err(e) = trx.verify_before_sign(sender_chain) {
+                        if let Err(e) = trx.verify_before_witness_sign(sender_chain) {
                             let _ = swarm.behaviour_mut().request_response.send_response(
                                 channel,
                                 PeerToPeerMessage {
@@ -172,7 +172,7 @@ pub async fn handle_request_response_event(
                             .trxs
                             .into_iter()
                             .map(|mut trx| {
-                                trx.verify_before_sign(sender_chain)?;
+                                trx.verify_before_witness_sign(sender_chain)?;
                                 if let Err(e) = trx.sign_as_witness(&mut keypair.signing_key) {
                                     tracing::error!("error signing trx {trx:?}");
                                     return Err(e);

@@ -11,7 +11,7 @@ use crate::{
     common::{self},
     event_loop,
     network::{self, p2p::SwarmConfig},
-    trx_pool::tx_pool_operation,
+    trx_pool::run_tx_pool,
     NodeContext,
 };
 use libcore::{
@@ -81,7 +81,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     let (pool_tx, pool_rx) = node.trx_pool_channels;
     let (pool_btx, pool_brx) = broadcast::channel::<MultiTransaction>(32);
     let bc = node.blockchain.clone();
-    tokio::spawn(async move { tx_pool_operation(pool_rx, pool_btx, keypair.clone(), bc).await });
+    tokio::spawn(async move { run_tx_pool(pool_rx, pool_btx, keypair.clone(), bc).await });
 
     let api_rx = node.api_channels.1;
     let mut evloop = event_loop::EventLoop::new(

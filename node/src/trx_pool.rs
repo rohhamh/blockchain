@@ -42,7 +42,7 @@ impl Default for MultiTrxPool {
     }
 }
 
-pub async fn tx_pool_operation(
+pub async fn run_tx_pool(
     mut pool_rx: Receiver<MultiTransaction>,
     broadcast: broadcast::Sender<MultiTransaction>,
     keypair: Keypair,
@@ -56,27 +56,27 @@ pub async fn tx_pool_operation(
             tracing::error!("pool rx sender is gone");
             continue;
         }
-        let mtrx = data.unwrap();
+        let recvd_mtrx = data.unwrap();
 
-        let Some(prev_mtrx) = trx_pool.get(mtrx.id) else {
+        let Some(pool_mtrx) = trx_pool.get(recvd_mtrx.id) else {
             tracing::debug!("adding new transaction to pool");
-            trx_pool.push(mtrx);
+            trx_pool.push(recvd_mtrx);
             continue;
         };
-        let updated_mtrxs: Result<Vec<_>, _> = mtrx
+        let updated_mtrxs: Result<Vec<_>, _> = recvd_mtrx
             .trxs
             .iter()
-            .zip(prev_mtrx.trxs.iter())
-            .map(|(trx, ptrx)| {
+            .zip(pool_mtrx.trxs.iter())
+            .map(|(recvd_trx, ptrx)| {
                 let mut updated_tx = ptrx.clone();
 
-                if trx.witness_signatures.is_empty() {
-                    tracing::debug!("faulty signature for received trx: {trx:?}");
+                if recvd_trx.witness_signatures.is_empty() {
+                    tracing::debug!("faulty signature for received trx: {recvd_trx:?}");
                     bail!("bad trx")
                 };
 
                 // TODO: it is assumed that the last one will be the newest signature, is that ok?
-                let sig = trx.witness_signatures.last().unwrap();
+                let sig = recvd_trx.witness_signatures.last().unwrap();
                 // TODO: we shouldn't add it before making sure the sender is among the witnesses
                 updated_tx.add_witness_signature(*sig);
                 Ok(updated_tx)
@@ -120,7 +120,7 @@ mod test {
         assert!(pool.get(U256::zero()).is_none());
         let hash: primitives::Hash = U256::from(1).into();
         let mtrx = Transaction::new(
-            TrxData::new(Version::One, 0, 0, 0.into(), None),
+            TrxData::new(Version::One, 0, 0, 0.into(), Default::default(), None, None),
             Some(hash.clone()),
             None,
             None,
