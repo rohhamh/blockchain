@@ -109,13 +109,19 @@ impl Transaction {
         }
     }
 
+    // TODO: test it
+    // TODO: update the chain with the sorted values?
+    /// Updates self.inner.prev_incoming_trxs_hash with the hashing all the hashes of transactions
+    /// received before this and the last outgoing one
     pub fn update_inner_prev_outgoing_hashes(&mut self, self_chain: &TrxChain) {
         let Ok(v) = self_chain.get_unverified_incoming_trxs(None) else {
             panic!("didn't expect error to occurr when calling get_unverified_incoming_trxs")
         };
         let Some(unverified_trxs) = v else { return };
 
-        let hash = Transactions(unverified_trxs.into_iter().cloned().collect()).hash();
+        let mut trxs = Transactions(unverified_trxs.into_iter().cloned().collect());
+        trxs.0.sort_by_key(|t| t.inner.timestamp.0);
+        let hash = trxs.hash();
         self.inner.prev_incoming_trxs_hash = Some(PrevIncomingTrxHashes(hash.as_slice().into()));
     }
 
@@ -217,7 +223,6 @@ impl Transaction {
             }
         }
 
-
         let unverified_trxs = match sender_trx_chain.get_unverified_incoming_trxs(Some(self)) {
             Ok(v) => v,
             Err(err) => bail!("error getting unverified trxs: {}", err),
@@ -235,7 +240,10 @@ impl Transaction {
                     sender_prev_trx_hash.0 == trxs.hash().as_slice().into(),
                     "bad prev incoming trxs hash"
                 );
-                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_micros();
                 ensure!(
                     trxs.0.iter().all(|t| t.inner.timestamp.0 < now),
                     "bad timestamp for transaction"

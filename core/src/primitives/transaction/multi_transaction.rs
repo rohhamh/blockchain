@@ -22,10 +22,12 @@ impl PartialEq for MultiTransaction {
 }
 
 impl MultiTransaction {
-    pub fn new(trxs: &[Transaction]) -> Self {
+    pub fn new(trxs: &[Transaction]) -> Self {
         Self {
             // TODO: do not unwrap
-            id: trxs.iter().fold(0.into(), |acc, t| acc ^ t.hash.clone().unwrap().into()),
+            id: trxs
+                .iter()
+                .fold(0.into(), |acc, t| acc ^ t.hash.clone().unwrap().into()),
             trxs: trxs.to_vec(),
         }
     }
