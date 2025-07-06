@@ -59,7 +59,7 @@ impl MultiTransaction {
         let mut payment_transaction: Option<&Transaction> = None;
 
         for trx in self.trxs.iter() {
-            trx.verify_before_witness_sign(Some(sender_trx_chain))?;
+            trx.witness_verify_before_sign(Some(sender_trx_chain))?;
             match trx.kind {
                 super::Kind::Payment => {
                     if payment_pass {

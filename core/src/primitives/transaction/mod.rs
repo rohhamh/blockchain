@@ -1,4 +1,6 @@
 pub mod trx_data;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 pub use trx_data::*;
 
 pub mod trx_chain;
@@ -10,7 +12,7 @@ pub use multi_transaction::*;
 use crate::{common::get_next_witnesses, crypto::keypair::Keypair};
 
 use super::{AccountChain, AccountRow, Hash, PublicKey};
-use anyhow::{bail, Result};
+use anyhow::{bail, ensure, Result};
 use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey, VerifyingKey};
 use primitive_types::{U256, U512};
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,24 @@ impl PartialEq for Transaction {
     }
 }
 
+struct Transactions(Vec<Transaction>);
+
+impl Transactions {
+    fn hash(&self) -> Vec<u8> {
+        let mut state = Sha3_256::new();
+        for t in self.0.iter() {
+            state.update(
+                t.hash
+                    .clone()
+                    .expect("expected older transactions in chain to contain hash"),
+            );
+        }
+
+        let hash = state.finalize();
+        hash.to_vec()
+    }
+}
+
 impl Transaction {
     pub fn new(
         inner: TrxData,
@@ -87,6 +107,16 @@ impl Transaction {
             currency: "default".to_string(),
             kind: Default::default(),
         }
+    }
+
+    pub fn update_inner_prev_outgoing_hashes(&mut self, self_chain: &TrxChain) {
+        let Ok(v) = self_chain.get_unverified_incoming_trxs(None) else {
+            panic!("didn't expect error to occurr when calling get_unverified_incoming_trxs")
+        };
+        let Some(unverified_trxs) = v else { return };
+
+        let hash = Transactions(unverified_trxs.into_iter().cloned().collect()).hash();
+        self.inner.prev_incoming_trxs_hash = Some(PrevIncomingTrxHashes(hash.as_slice().into()));
     }
 
     pub fn sign_inner(&self, key: &mut SigningKey) -> Result<[u8; 64]> {
@@ -187,6 +217,39 @@ impl Transaction {
             }
         }
 
+
+        let unverified_trxs = match sender_trx_chain.get_unverified_incoming_trxs(Some(self)) {
+            Ok(v) => v,
+            Err(err) => bail!("error getting unverified trxs: {}", err),
+        };
+        match unverified_trxs {
+            Some(v) => {
+                let Some(sender_prev_trx_hash) = self.inner.prev_incoming_trxs_hash.clone() else {
+                    bail!("sender must hash prev incoming trxs")
+                };
+
+                let mut trxs = Transactions(v.into_iter().cloned().collect());
+                trxs.0.sort_by_key(|t| t.inner.timestamp.0);
+
+                ensure!(
+                    sender_prev_trx_hash.0 == trxs.hash().as_slice().into(),
+                    "bad prev incoming trxs hash"
+                );
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
+                ensure!(
+                    trxs.0.iter().all(|t| t.inner.timestamp.0 < now),
+                    "bad timestamp for transaction"
+                );
+            }
+            None => {
+                if self.inner.prev_incoming_trxs_hash.is_some() {
+                    bail!(
+                        "no incoming trxs exist on chain but the sender has provided hash for them"
+                    )
+                }
+            }
+        }
+
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = match self.kind {
             Kind::Payment | Kind::Fee => VerifyingKey::from_bytes(&self.sender.unwrap().into())?,
@@ -211,7 +274,7 @@ impl Transaction {
 
     // TODO: must also sort and verify the incoming transactions between this and the previous
     // outgoing one
-    pub fn verify_before_witness_sign(&self, sender_trx_chain: Option<&TrxChain>) -> Result<()> {
+    pub fn witness_verify_before_sign(&self, sender_trx_chain: Option<&TrxChain>) -> Result<()> {
         if self.sender.is_none() {
             bail!("No sender");
         }
