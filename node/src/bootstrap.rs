@@ -42,7 +42,7 @@ impl NodeContext {
         Ok(())
     }
 
-    async fn setup_http_client(
+    async fn setup_http_server(
         &mut self,
         http_listen_address: String,
         http_listen_port: String,
@@ -75,7 +75,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     let _ = node.setup_swarm(args.listen_address, args.port);
 
     let http_server = node
-        .setup_http_client(args.http_listen_address, args.http_listen_port)
+        .setup_http_server(args.http_listen_address, args.http_listen_port)
         .await;
 
     let (pool_tx, pool_rx) = node.trx_pool_channels;

@@ -111,9 +111,9 @@ impl Transaction {
 
     // TODO: test it
     // TODO: update the chain with the sorted values?
-    /// Updates self.inner.prev_incoming_trxs_hash with the hashing all the hashes of transactions
-    /// received before this and the last outgoing one
-    pub fn update_inner_prev_outgoing_hashes(&mut self, self_chain: &TrxChain) {
+    /// Updates self.inner.prev_incoming_trxs_hash by hashing together all the hashes of transactions
+    /// received between this and the last outgoing one
+    pub fn update_inner_prev_incoming_hashes(&mut self, self_chain: &TrxChain) {
         let Ok(v) = self_chain.get_unverified_incoming_trxs(None) else {
             panic!("didn't expect error to occurr when calling get_unverified_incoming_trxs")
         };

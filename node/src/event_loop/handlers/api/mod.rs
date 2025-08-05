@@ -39,7 +39,7 @@ pub async fn handle_command(
                     bail!("expected our chain to exist when making transaction")
                 };
 
-                trx.update_inner_prev_outgoing_hashes(our_chain);
+                trx.update_inner_prev_incoming_hashes(our_chain);
                 trx.sign_and_set_sender(&mut keypair.signing_key)?;
                 trx.hash()?;
 

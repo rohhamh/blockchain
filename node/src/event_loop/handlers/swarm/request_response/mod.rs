@@ -26,14 +26,18 @@ pub async fn handle_request_response_event(
             request_id,
             error,
         } => {
-            tracing::debug!("outbound request failed: request_id: {request_id}, peer: {peer}, error: {error}")
+            tracing::debug!(
+                "outbound request failed: request_id: {request_id}, peer: {peer}, error: {error}"
+            )
         }
         request_response::Event::InboundFailure {
             peer,
             request_id,
             error,
         } => {
-            tracing::debug!("inbound request failed: request_id: {request_id}, peer: {peer}, error: {error}")
+            tracing::debug!(
+                "inbound request failed: request_id: {request_id}, peer: {peer}, error: {error}"
+            )
         }
         request_response::Event::ResponseSent { peer, request_id } => {
             tracing::debug!("request {request_id} sent to peer {peer}")
@@ -161,10 +165,10 @@ pub async fn handle_request_response_event(
                         );
                     }
                     PeerToPeerMessageKind::SignedTrx(_trx) => {
-                        unreachable!("expected signed trx to always as response")
+                        tracing::warn!("expected signed trx to always as response");
                     }
-                    PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => unreachable!(),
-                    PeerToPeerMessageKind::Reject(_msg) => todo!(),
+                    PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => {}
+                    PeerToPeerMessageKind::Reject(_msg) => {},
                     PeerToPeerMessageKind::MultiTrxForSignature(multi_transaction) => {
                         let bc = blockchain.lock().await;
                         let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
