@@ -77,7 +77,7 @@ impl<'a> EventLoop<'a> {
                     let mtrx = msg.unwrap();
                     let mut bc = self.blockchain.lock().await;
                     let ledger = bc.get_ledger_mut();
-                    ledger.add_from_multi_transaction(mtrx.clone());
+                    ledger.add_from_multi_transaction(mtrx.clone())?;
                     tracing::info!("publishing tx_pool forwarded transaction");
                     let _ = self.swarm.publish(
                         &self.net,

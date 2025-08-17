@@ -30,8 +30,11 @@ pub async fn handle_publish_message(
                 return;
             }
             let ledger = bc.get_ledger_mut();
-            ledger.add_transactions(trx);
-            tracing::debug!("pushed transaction to ledger");
+            if let Err(e) = ledger.add_transactions(trx) {
+                tracing::error!("error adding transaction to ledger: {e}");
+            } else {
+                tracing::debug!("pushed transaction to ledger");
+            }
         }
         PublishMessageKind::GetAccountChainSize => {
             let blockchain = blockchain.clone().lock_owned().await;
@@ -69,7 +72,7 @@ pub async fn handle_publish_message(
                     "account row rejected due to having no transactions, public key: {}",
                     account_row.public_key
                 );
-                return
+                return;
             }
             let account_table = blockchain.get_account_chain_mut();
             if !account_table.has(&account_row.public_key) {
@@ -90,8 +93,11 @@ pub async fn handle_publish_message(
                 return;
             }
             let ledger = bc.get_ledger_mut();
-            ledger.add_from_multi_transaction(mtrx);
-            tracing::debug!("pushed transaction to ledger");
-        },
+            if let Err(e) = ledger.add_from_multi_transaction(mtrx) {
+                tracing::error!("error adding frorm multi transaction to ledger: {e}");
+            } else {
+                tracing::debug!("pushed transaction to ledger");
+            }
+        }
     }
 }

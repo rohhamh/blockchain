@@ -1,51 +1,76 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
+use bincode::serialize;
+use rocksdb::{DBWithThreadMode, SingleThreaded};
 use serde::{Deserialize, Serialize};
 
 use super::{MultiTransaction, Transaction, TrxChain};
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Ledger(pub HashMap<super::PublicKey, TrxChain>);
+pub struct Ledger {
+    pub ledger: HashMap<super::PublicKey, TrxChain>,
+
+    #[serde(skip_serializing, skip_deserializing)]
+    db: Option<Arc<DBWithThreadMode<SingleThreaded>>>,
+}
 
 impl Ledger {
     pub fn new() -> Ledger {
-        Ledger(HashMap::new())
+        Ledger {
+            ledger: HashMap::new(),
+            db: None,
+        }
+    }
+
+    pub fn with_storage(mut self, db: Arc<DBWithThreadMode<SingleThreaded>>) -> Self {
+        self.db = Some(db);
+        self
     }
 
     pub fn get_transactions(&self, identity: super::PublicKey) -> Option<&TrxChain> {
-        self.0.get(&identity)
+        self.ledger.get(&identity)
     }
 
-    fn push_transaction(&mut self, identity: super::PublicKey, trx: Transaction) {
-        self.0.entry(identity).or_default().push(trx)
+    fn push_transaction(
+        &mut self,
+        identity: super::PublicKey,
+        trx: Transaction,
+    ) -> anyhow::Result<()> {
+        if let Some(db) = self.db.as_ref() {
+            db.put("trx".to_string() + &identity.to_string(), serialize(&trx)?)?;
+        }
+        self.ledger.entry(identity).or_default().push(trx);
+        Ok(())
     }
 
-    pub fn add_transactions(&mut self, mut trx: Transaction) {
+    pub fn add_transactions(&mut self, mut trx: Transaction) -> anyhow::Result<()> {
         let sender = trx
             .sender
             .expect("tried adding trx without sender to ledger");
         let recipient = trx.inner.recipient;
 
-        self.push_transaction(sender, trx.clone());
+        self.push_transaction(sender, trx.clone())?;
 
         trx.inner.amount *= -1;
-        self.push_transaction(recipient, trx);
+        self.push_transaction(recipient, trx)?;
+        Ok(())
     }
 
-    pub fn add_from_multi_transaction(&mut self, mtrx: MultiTransaction) {
+    pub fn add_from_multi_transaction(&mut self, mtrx: MultiTransaction) -> anyhow::Result<()> {
         for mut trx in mtrx.trxs {
             match trx.kind {
-                super::Kind::Payment | super::Kind::Fee => self.add_transactions(trx),
+                super::Kind::Payment | super::Kind::Fee => self.add_transactions(trx)?,
                 super::Kind::Reward => {
                     trx.inner.amount *= -1;
-                    self.push_transaction(trx.inner.recipient, trx);
+                    self.push_transaction(trx.inner.recipient, trx)?
                 }
             }
         }
+        Ok(())
     }
 
     pub fn contains_account(&self, identity: super::PublicKey) -> bool {
-        self.0.contains_key(&identity)
+        self.ledger.contains_key(&identity)
     }
 }
 

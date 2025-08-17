@@ -30,27 +30,31 @@
     }
   },
   "ledger": {
-    "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": {
-      "owner": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-      "chain": [
-        {
-          "inner": {
-            "version": "One",
-            "nonce": 0,
-            "amount": -200,
-            "recipient": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-            "prev_outgoing_trxs_hash": null,
-            "timestamp": 10000,
-            "data": "0x0"
-          },
-          "hash": "0xd5e519826b45da5629db5205e7f285ecbccf5e3d81d6c7f13d575920284e5cf0",
-          "sender": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-          "signature": "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01",
-          "witness_signatures": ["0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01"],
-          "currency": "default",
-          "kind": "Payment"
-        }
-      ]
+    "ledger": {
+      "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": {
+        "owner": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+        "chain": [
+          {
+            "inner": {
+              "version": "One",
+              "nonce": 0,
+              "amount": -200,
+              "recipient": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+              "prev_outgoing_trxs_hash": null,
+              "timestamp": 10000,
+              "data": "0x0"
+            },
+            "hash": "0xd5e519826b45da5629db5205e7f285ecbccf5e3d81d6c7f13d575920284e5cf0",
+            "sender": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+            "signature": "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01",
+            "witness_signatures": [
+              "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01"
+            ],
+            "currency": "default",
+            "kind": "Payment"
+          }
+        ]
+      }
     }
   }
 }

@@ -1,8 +1,13 @@
-use std::collections::{hash_map, HashMap};
+use std::{
+    collections::{hash_map, HashMap},
+    sync::Arc,
+};
 
 use anyhow::bail;
+use bincode::serialize;
 use libp2p::{identity::ed25519, PeerId};
 use primitive_types::U512;
+use rocksdb::{DBWithThreadMode, SingleThreaded};
 use serde::{Deserialize, Serialize};
 
 use crate::crypto;
@@ -14,18 +19,21 @@ type AccountChainIndex = u64;
 type GroupIndex = u64;
 type GroupIdIndex = u64;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct AccountChain {
     /// The accounts in the `AccountChain`
     accounts: Vec<AccountRow>,
 
     /// Index from public key to vector index
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, skip_deserializing)]
     index_by_pubkey: HashMap<PublicKey, AccountChainIndex>,
 
     /// Mapping from group to a list of its tenants
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, skip_deserializing)]
     index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>>,
+
+    #[serde(skip_serializing, skip_deserializing)]
+    db: Option<Arc<DBWithThreadMode<SingleThreaded>>>,
 }
 
 // TODO: Add a signature for hash of previous row for chaining
@@ -61,30 +69,69 @@ impl AccountRow {
 }
 
 impl AccountChain {
-    pub fn new(mut rows: Vec<AccountRow>) -> AccountChain {
-        let index_by_pubkey = rows
+    pub fn new(rows: Vec<AccountRow>) -> AccountChain {
+        let mut chain = Self {
+            accounts: rows,
+            db: None,
+            index_by_pubkey: HashMap::new(),
+            index_by_group: HashMap::new(),
+        };
+        chain.index();
+        chain
+    }
+
+    fn index(&mut self) {
+        self.index_by_pubkey = self
+            .accounts
             .iter()
             .enumerate()
             .map(|(i, r)| (r.public_key, i as AccountChainIndex))
             .collect();
         let mut index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>> = HashMap::new();
-        rows.iter_mut().enumerate().for_each(|(i, r)| {
+        self.accounts.iter_mut().enumerate().for_each(|(i, r)| {
             let group = index_by_group.entry(r.group).or_default();
             group.push(i as AccountChainIndex);
             r.id_in_group = (group.len() - 1).try_into().unwrap();
         });
-        Self {
-            accounts: rows,
-            index_by_pubkey,
-            index_by_group,
-        }
+        self.index_by_group = index_by_group;
+    }
+
+    fn dbkey(public_key: &PublicKey) -> String {
+        "account".to_string() + &public_key.to_string()
+    }
+
+    pub fn with_storage(mut self, db: Arc<DBWithThreadMode<SingleThreaded>>) -> Self {
+        self.db = Some(db);
+        self
+    }
+
+    fn has_db(&self, public_key: &PublicKey) -> bool {
+        let db = self.db.as_ref().unwrap();
+        let key = Self::dbkey(public_key);
+        return match db.get_pinned(&key) {
+            Ok(data) => data.is_some(),
+            Err(e) => panic!("error getting {key} from db: {e}"),
+        };
     }
 
     pub fn has(&self, public_key: &PublicKey) -> bool {
+        if self.db.is_some() {
+            return self.has_db(public_key);
+        }
         self.index_by_pubkey.contains_key(public_key)
     }
 
+    fn add_db(&mut self, account: AccountRow) -> anyhow::Result<()> {
+        let key = Self::dbkey(&account.public_key);
+        let db = self.db.as_ref().unwrap();
+        db.put(key, serialize(&account)?)?;
+        Ok(())
+    }
+
     pub fn add(&mut self, account: AccountRow) -> anyhow::Result<()> {
+        if self.db.is_some() {
+            return self.add_db(account);
+        }
         if self.index_by_pubkey.contains_key(&account.public_key) {
             bail!("account table already contains key");
         }
@@ -92,7 +139,7 @@ impl AccountChain {
         self.index_by_pubkey
             .insert(account.public_key, len as AccountChainIndex);
         let group = self.index_by_group.entry(account.group).or_default();
-        self.accounts.push(account);
+        self.accounts.push(account.clone());
         let group_id = self.accounts.len() - 1;
         group.push(group_id as GroupIndex);
         Ok(())

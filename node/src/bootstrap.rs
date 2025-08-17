@@ -26,7 +26,7 @@ impl NodeContext {
         let blockchain = Arc::new(Mutex::new(blockchain));
 
         Ok(Self {
-            blockchain: blockchain.clone(),
+            blockchain,
             keypair: keypair.clone(),
             api_channels: mpsc::channel(32),
             trx_pool_channels: mpsc::channel(32),

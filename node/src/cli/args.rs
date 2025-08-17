@@ -33,4 +33,12 @@ pub struct Args {
 
     #[arg(long, default_values_t = super::DEFAULT_BOOTNODES.map(String::from).to_vec())]
     pub bootnodes: Vec<String>,
+
+    #[arg(long)]
+    /// The file to use as blockchain's initial state
+    pub state_file: Option<String>,
+
+    #[arg(long, default_value_t = super::DEFAULT_DISABLE_DB)]
+    /// Disables blockchain's db, the blockchain will only be kept in memory
+    pub memory_only: bool
 }
