@@ -96,8 +96,24 @@ impl AccountChain {
         self.index_by_group = index_by_group;
     }
 
-    fn dbkey(public_key: &PublicKey) -> String {
-        "account".to_string() + &public_key.to_string()
+    fn db_account_prefix() -> String {
+        "account".to_string()
+    }
+
+    fn db_account_key(public_key: &PublicKey) -> String {
+        Self::db_account_prefix() + &public_key.to_string()
+    }
+
+    fn db_group_prefix() -> String {
+        "accgroup".to_string()
+    }
+
+    fn db_group_id_prefix(id: GroupIndex) -> String {
+        Self::db_group_prefix() + &id.to_string()
+    }
+
+    fn db_group_key(id: GroupIndex, public_key: &PublicKey) -> String {
+        Self::db_group_id_prefix(id) + &public_key.to_string()
     }
 
     pub fn with_storage(mut self, db: Arc<DBWithThreadMode<SingleThreaded>>) -> Self {
@@ -107,7 +123,7 @@ impl AccountChain {
 
     fn has_db(&self, public_key: &PublicKey) -> bool {
         let db = self.db.as_ref().unwrap();
-        let key = Self::dbkey(public_key);
+        let key = Self::db_account_key(public_key);
         return match db.get_pinned(&key) {
             Ok(data) => data.is_some(),
             Err(e) => panic!("error getting {key} from db: {e}"),
@@ -121,10 +137,13 @@ impl AccountChain {
         self.index_by_pubkey.contains_key(public_key)
     }
 
+    // TODO: add group's data too?
     fn add_db(&mut self, account: AccountRow) -> anyhow::Result<()> {
-        let key = Self::dbkey(&account.public_key);
         let db = self.db.as_ref().unwrap();
-        db.put(key, serialize(&account)?)?;
+        // TODO: multi_put?
+        db.put(Self::db_account_key(&account.public_key), serialize(&account)?)?;
+        db.put(Self::db_group_key(account.group, &account.public_key), serialize(&account)?)?;
+        
         Ok(())
     }
 
@@ -138,9 +157,13 @@ impl AccountChain {
         let len = self.accounts.len();
         self.index_by_pubkey
             .insert(account.public_key, len as AccountChainIndex);
-        let group = self.index_by_group.entry(account.group).or_default();
         self.accounts.push(account.clone());
-        let group_id = self.accounts.len() - 1;
+        let group_id = len - 1;
+        let group = self.index_by_group.entry(account.group).or_default();
+        // TODO: pushing group_id to group doesn't make a lot of sense,
+        // will it be like { 1 -> [0,1,2,3], 2 -> [4,5,6,7] }
+        // or { 1 -> [0,1,2,3], 2 -> [0,1,2,3] } ?
+        // and why is it useful
         group.push(group_id as GroupIndex);
         Ok(())
     }
