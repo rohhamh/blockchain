@@ -141,7 +141,7 @@ pub async fn handle_request_response_event(
 
                         let bc = blockchain.lock().await;
                         let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-                        if let Err(e) = trx.witness_verify_before_sign(sender_chain) {
+                        if let Err(e) = trx.witness_verify_before_sign(sender_chain.as_ref()) {
                             let _ = swarm.behaviour_mut().request_response.send_response(
                                 channel,
                                 PeerToPeerMessage {
@@ -168,7 +168,7 @@ pub async fn handle_request_response_event(
                         tracing::warn!("expected signed trx to always as response");
                     }
                     PeerToPeerMessageKind::AccountChainWitnessSignature(_vec) => {}
-                    PeerToPeerMessageKind::Reject(_msg) => {},
+                    PeerToPeerMessageKind::Reject(_msg) => {}
                     PeerToPeerMessageKind::MultiTrxForSignature(multi_transaction) => {
                         let bc = blockchain.lock().await;
                         let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
@@ -176,7 +176,7 @@ pub async fn handle_request_response_event(
                             .trxs
                             .into_iter()
                             .map(|mut trx| {
-                                trx.witness_verify_before_sign(sender_chain)?;
+                                trx.witness_verify_before_sign(sender_chain.as_ref())?;
                                 if let Err(e) = trx.sign_as_witness(&mut keypair.signing_key) {
                                     tracing::error!("error signing trx {trx:?}");
                                     return Err(e);
@@ -199,7 +199,7 @@ pub async fn handle_request_response_event(
                         if let Err(e) = signed_multi_trxs
                             .verify_single_trx_with_fee_and_reward_before_sign(
                                 bc.get_account_chain(),
-                                sender_chain,
+                                sender_chain.as_ref(),
                             )
                         {
                             let _ = swarm.behaviour_mut().request_response.send_response(
@@ -279,7 +279,7 @@ pub async fn handle_request_response_event(
                         let account_chain = blockchain.get_account_chain();
                         let identity: PublicKey = keypair.u256_pubkey();
                         let peer_trx_chain = blockchain.get_ledger().get_transactions(identity);
-                        if let Err(e) = trx.verify(account_chain, peer_trx_chain) {
+                        if let Err(e) = trx.verify(account_chain, peer_trx_chain.as_ref()) {
                             tracing::info!(
                             "peer {sender_pubkey} (as signer) gave faulty trx {trx:?}, error: {e}"
                         );
@@ -293,7 +293,9 @@ pub async fn handle_request_response_event(
                         let account_chain = blockchain.get_account_chain();
                         let identity: PublicKey = keypair.u256_pubkey();
                         let peer_trx_chain = blockchain.get_ledger().get_transactions(identity);
-                        if let Err(e) = multi_transaction.verify(account_chain, peer_trx_chain) {
+                        if let Err(e) =
+                            multi_transaction.verify(account_chain, peer_trx_chain.as_ref())
+                        {
                             tracing::info!(
                             "peer {sender_pubkey} (as signer) gave faulty multi_transaction {multi_transaction:?} with error: {e}"
                         );

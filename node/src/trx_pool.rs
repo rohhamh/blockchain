@@ -94,7 +94,7 @@ pub async fn run_tx_pool(
         let ledger = bc.get_ledger();
         let our_chain = ledger.get_transactions(pubkey);
         let updated_mtrx = MultiTransaction::new(&updated_mtrxs.unwrap());
-        if let Err(e) = updated_mtrx.verify(account_chain, our_chain) {
+        if let Err(e) = updated_mtrx.verify(account_chain, our_chain.as_ref()) {
             tracing::debug!("transaction not yet verified: {e}");
             trx_pool.push(updated_mtrx.clone());
         } else {

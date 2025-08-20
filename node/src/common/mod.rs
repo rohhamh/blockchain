@@ -70,7 +70,7 @@ pub fn add_self_account_row(
 pub fn get_account_chain_next_witnesses(
     chain: &AccountChain,
     identity: PublicKey,
-) -> Result<Vec<&AccountRow>> {
+) -> Result<Vec<AccountRow>> {
     let Some(last_account) = chain.accounts().last() else {
         bail!("empty account chain");
     };
@@ -100,7 +100,7 @@ pub fn get_trx_chain_next_witnesses<'a>(
     account_chain: &'a AccountChain,
     trx_chain: &'a TrxChain,
     identity: PublicKey,
-) -> Result<Vec<&'a AccountRow>> {
+) -> Result<Vec<AccountRow>> {
     let Some(last_account) = account_chain.accounts().last() else {
         bail!("empty account chain");
     };

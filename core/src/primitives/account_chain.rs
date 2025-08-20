@@ -3,8 +3,8 @@ use std::{
     sync::Arc,
 };
 
-use anyhow::bail;
-use bincode::serialize;
+use anyhow::{bail, Result};
+use bincode::{deserialize, serialize};
 use libp2p::{identity::ed25519, PeerId};
 use primitive_types::U512;
 use rocksdb::{DBWithThreadMode, SingleThreaded};
@@ -112,8 +112,9 @@ impl AccountChain {
         Self::db_group_prefix() + &id.to_string()
     }
 
-    fn db_group_key(id: GroupIndex, public_key: &PublicKey) -> String {
-        Self::db_group_id_prefix(id) + &public_key.to_string()
+    // TODO: Make into macro
+    fn db_group_key(group: GroupIndex, id_in_group: GroupIdIndex) -> String {
+        Self::db_group_id_prefix(group) + &id_in_group.to_string()
     }
 
     pub fn with_storage(mut self, db: Arc<DBWithThreadMode<SingleThreaded>>) -> Self {
@@ -140,17 +141,20 @@ impl AccountChain {
     // TODO: add group's data too?
     fn add_db(&mut self, account: AccountRow) -> anyhow::Result<()> {
         let db = self.db.as_ref().unwrap();
-        // TODO: multi_put?
-        db.put(Self::db_account_key(&account.public_key), serialize(&account)?)?;
-        db.put(Self::db_group_key(account.group, &account.public_key), serialize(&account)?)?;
-        
+        // TODO: batch_write?
+        db.put(
+            Self::db_account_key(&account.public_key),
+            serialize(&account)?,
+        )?;
+        db.put(
+            Self::db_group_key(account.group, account.id_in_group),
+            serialize(&account)?,
+        )?;
+
         Ok(())
     }
 
     pub fn add(&mut self, account: AccountRow) -> anyhow::Result<()> {
-        if self.db.is_some() {
-            return self.add_db(account);
-        }
         if self.index_by_pubkey.contains_key(&account.public_key) {
             bail!("account table already contains key");
         }
@@ -165,10 +169,45 @@ impl AccountChain {
         // or { 1 -> [0,1,2,3], 2 -> [0,1,2,3] } ?
         // and why is it useful
         group.push(group_id as GroupIndex);
+        if self.db.is_some() {
+            return self.add_db(account);
+        }
         Ok(())
     }
 
+    fn get_account_db(&self, identity: &PublicKey) -> Result<Option<AccountRow>> {
+        let db = self.db.as_ref().unwrap();
+        let data: Option<AccountRow> = db
+            .get_pinned(Self::db_account_key(identity))?
+            .map(|data| deserialize(&data).expect("unexpected data in db"));
+        Ok(data)
+    }
+
     pub fn get_group_members(&self, identity: &PublicKey) -> Option<&Vec<AccountChainIndex>> {
+        // if let Some(db) = self.db.as_ref() {
+        //     let Some(account) = (match self.get_account_db(identity) {
+        //         Ok(maybe_account) => maybe_account,
+        //         Err(e) => return None,
+        //     }) else {
+        //         return None;
+        //     };
+        //
+        //     let iter = db.prefix_iterator(Self::db_group_id_prefix(account.group));
+        //     let rows: Vec<_> = iter
+        //         .into_iter()
+        //         .map(|row| {
+        //             if let Err(e) = row {
+        //                 panic!("error iterating over db_group_id prefix: {e}");
+        //             } else {
+        //                 let (k, v) = row.unwrap();
+        //                 let account_row: AccountRow =
+        //                     bincode::deserialize(&v).expect("expected db data to deserialize");
+        //                 account_row
+        //             }
+        //         })
+        //         .collect();
+        //     return Some(rows);
+        // }
         if let Some(account_idx) = self.index_by_pubkey.get(identity) {
             // FIXME: this seems wrong
             return self.index_by_group.get(account_idx);
@@ -204,10 +243,21 @@ impl AccountChain {
         (next_group_index, next_id_in_next_group)
     }
 
-    pub fn get_account_row(&self, identity: &PublicKey) -> Option<&AccountRow> {
+    pub fn get_account_row(&self, identity: &PublicKey) -> Option<AccountRow> {
+        if let Some(db) = self.db.as_ref() {
+            match db.get_pinned(Self::db_account_key(identity)) {
+                Ok(data) => {
+                    return data.map(|row| bincode::deserialize(&row).expect("deserialize expected"));
+                },
+                Err(e) => {
+                    tracing::error!("db error: {e}");
+                    panic!("db error: {e}")
+                },
+            }
+        }
         let idx = self.index_by_pubkey.get(identity);
         if let Some(idx) = idx {
-            return Some(&self.accounts[*idx as usize]);
+            return Some(self.accounts[*idx as usize].clone());
         }
         None
     }
@@ -216,12 +266,16 @@ impl AccountChain {
         &self,
         group: GroupIndex,
         group_id: GroupIdIndex,
-    ) -> Option<&AccountRow> {
+    ) -> Option<AccountRow> {
+        if let Some(db) = self.db.as_ref() {
+            let data = db.get_pinned(Self::db_group_key(group, group_id)).ok()?;
+            return data.map(|row| bincode::deserialize(&row).expect("expected to deserialize"))
+        }
         let group = self.index_by_group.get(&group)?;
         let idx: usize = group[<usize>::try_from(group_id).unwrap()]
             .try_into()
             .expect("Failed to convert account_idx to usize");
-        Some(&self.accounts[idx])
+        Some(self.accounts[idx].clone())
     }
 
     // TODO: rm

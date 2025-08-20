@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Transaction;
 
-#[derive(Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct TrxChain {
     pub owner: U256,
     pub chain: Vec<Transaction>,

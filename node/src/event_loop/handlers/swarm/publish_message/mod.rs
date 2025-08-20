@@ -25,7 +25,7 @@ pub async fn handle_publish_message(
             let mut bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain();
             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-            if let Err(e) = trx.verify(account_chain, sender_chain) {
+            if let Err(e) = trx.verify(account_chain, sender_chain.as_ref()) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }
@@ -88,7 +88,7 @@ pub async fn handle_publish_message(
             let mut bc = blockchain.lock().await;
             let account_chain = bc.get_account_chain();
             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
-            if let Err(e) = mtrx.verify(account_chain, sender_chain) {
+            if let Err(e) = mtrx.verify(account_chain, sender_chain.as_ref()) {
                 tracing::debug!("faulty transaction from peer {peer_id}: {e}");
                 return;
             }

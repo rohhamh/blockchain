@@ -26,10 +26,6 @@ impl Blockchain {
         }
     }
 
-    pub fn load_from_storage(mut self) -> Self {
-        Self::new()
-    }
-
     pub fn with_genesis_state(mut self, state: Blockchain) -> Blockchain {
         self.account_chain = state.account_chain;
         self.ledger = state.ledger;

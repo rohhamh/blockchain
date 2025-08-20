@@ -27,8 +27,20 @@ impl Ledger {
         self
     }
 
-    pub fn get_transactions(&self, identity: super::PublicKey) -> Option<&TrxChain> {
-        self.ledger.get(&identity)
+    pub fn get_transactions(&self, identity: super::PublicKey) -> Option<TrxChain> {
+        if let Some(db) = self.db.as_ref() {
+            return match db.get("trx".to_string() + &identity.to_string()) {
+                Err(e) => {
+                    tracing::error!("error fetching trx from db: {e}");
+                    panic!("error fetching trx from db: {e}");
+                }
+                Ok(data) => data.map(|d| {
+                    bincode::deserialize::<TrxChain>(d.as_slice())
+                        .expect("type does not match TrxChain")
+                }),
+            };
+        }
+        self.ledger.get(&identity).cloned()
     }
 
     fn push_transaction(
@@ -39,6 +51,7 @@ impl Ledger {
         if let Some(db) = self.db.as_ref() {
             db.put("trx".to_string() + &identity.to_string(), serialize(&trx)?)?;
         }
+        // TODO: we may not need to push into the memory ledger anymore with db
         self.ledger.entry(identity).or_default().push(trx);
         Ok(())
     }
@@ -70,6 +83,15 @@ impl Ledger {
     }
 
     pub fn contains_account(&self, identity: super::PublicKey) -> bool {
+        if let Some(db) = self.db.as_ref() {
+            return match db.get_pinned("trx".to_string() + &identity.to_string()) {
+                Err(e) => {
+                    tracing::error!("error fetching trx from db: {e}");
+                    panic!("error fetching trx from db: {e}");
+                }
+                Ok(data) => data.is_some(),
+            };
+        }
         self.ledger.contains_key(&identity)
     }
 }

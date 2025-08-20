@@ -6,16 +6,14 @@ use libp2p::futures::channel::oneshot;
 pub struct Transaction {
     pub recipient: Vec<u8>,
     pub amount: i128,
-    pub fee: i128,
     pub data: Option<String>,
 }
 
 impl Transaction {
-    pub fn new(recipient: Vec<u8>, amount: i128, fee: i128, data: Option<String>) -> Self {
+    pub fn new(recipient: Vec<u8>, amount: i128, data: Option<String>) -> Self {
         Transaction {
             recipient,
             amount,
-            fee,
             data,
         }
     }

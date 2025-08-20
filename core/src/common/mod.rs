@@ -37,10 +37,10 @@ pub fn get_next_witnesses(
     seed: u64,
     witnesses: u32,
     mut range: Vec<u64>,
-) -> Result<Vec<&AccountRow>> {
+) -> Result<Vec<AccountRow>> {
     let mut r = StdRng::seed_from_u64(seed);
 
-    let account_rows: Vec<&AccountRow> = (0..witnesses)
+    let account_rows: Vec<AccountRow> = (0..witnesses)
         .map(|_| {
             let id = range.iter().choose(&mut r).unwrap().to_owned();
             tracing::debug!("range: {:?}", range);

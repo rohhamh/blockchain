@@ -268,7 +268,9 @@ impl Transaction {
 
         // FIXME: account chain might change by the time this verification happens,
         // basically it should use the account_chain up to the time transaction was created
-        let valid = self.verify_witness_signatures(witnesses).is_ok();
+        let valid = self
+            .verify_witness_signatures(witnesses.iter().collect())
+            .is_ok();
         if !valid {
             bail!("invalid witnesses signature");
         }

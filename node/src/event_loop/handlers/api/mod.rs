@@ -39,15 +39,15 @@ pub async fn handle_command(
                     bail!("expected our chain to exist when making transaction")
                 };
 
-                trx.update_inner_prev_incoming_hashes(our_chain);
+                trx.update_inner_prev_incoming_hashes(&our_chain);
                 trx.sign_and_set_sender(&mut keypair.signing_key)?;
                 trx.hash()?;
 
-                trx.witness_verify_before_sign(Some(our_chain))?;
+                trx.witness_verify_before_sign(Some(&our_chain))?;
 
                 let witnesses = get_trx_chain_next_witnesses(
                     bc.get_account_chain(),
-                    our_chain,
+                    &our_chain,
                     keypair.u256_pubkey(),
                 )?;
                 let witness_addrs = witnesses.iter().map(|w| w.public_key).collect::<Vec<_>>();
@@ -56,7 +56,7 @@ pub async fn handle_command(
                     tracing::error!("error send trx_pool: {e}");
                     bail!(e)
                 }
-                witnesses.iter().for_each(|witness: &&AccountRow| {
+                witnesses.iter().for_each(|witness: &AccountRow| {
                     tracing::debug!(
                         "peer {} was chosen as witness for this transaction",
                         witness.as_libp2p_peer_id()

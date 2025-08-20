@@ -24,7 +24,7 @@ pub async fn make_transaction(
 
     let (send, rcv) = oneshot::channel();
 
-    let trx = types::Transaction::new(recipient, payload.amount, payload.fee, payload.data);
+    let trx = types::Transaction::new(recipient, payload.amount, payload.data);
     let msg = types::Data {
         command: types::Command::MakeTransaction(trx),
         rsp: send,
@@ -47,6 +47,5 @@ pub async fn make_transaction(
 pub struct MakeTransaction {
     recipient: String,
     amount: i128,
-    fee: i128,
     data: Option<String>,
 }
