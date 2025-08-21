@@ -3,8 +3,9 @@ use std::{path::Path, sync::Arc};
 use anyhow::Result;
 use bincode::serialize;
 use primitive_types::U256;
-use rocksdb::{DBWithThreadMode, SingleThreaded, DB};
 use serde::{Deserialize, Serialize};
+
+use crate::common::RocksDB;
 
 use super::{AccountChain, AccountRow, Ledger};
 
@@ -14,7 +15,7 @@ pub struct Blockchain {
     ledger: Ledger,
 
     #[serde(skip_serializing, skip_deserializing)]
-    db: Option<Arc<DBWithThreadMode<SingleThreaded>>>,
+    db: Option<Arc<RocksDB>>,
 }
 
 impl Blockchain {
@@ -33,7 +34,7 @@ impl Blockchain {
     }
 
     pub fn with_storage<P: AsRef<Path>>(mut self, storage_path: P) -> Result<Self> {
-        let db = Arc::new(DB::open_default(storage_path)?);
+        let db = Arc::new(RocksDB::open_default(storage_path)?);
         self.db = Some(db.clone());
         self.account_chain = self.account_chain.with_storage(db);
         Ok(self)

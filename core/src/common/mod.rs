@@ -4,9 +4,12 @@ use anyhow::Result;
 pub use dirs;
 use impl_serde::serialize;
 use rand::{rngs::StdRng, seq::IteratorRandom, SeedableRng};
+use rocksdb::MultiThreaded;
 use serde::{Deserializer, Serializer};
 
 use crate::primitives::{AccountChain, AccountRow};
+
+pub type RocksDB = rocksdb::DBWithThreadMode<MultiThreaded>;
 
 // FIXME: it failed in mtrx with None for fee and reward data
 pub fn serialize_vec_option<S>(
