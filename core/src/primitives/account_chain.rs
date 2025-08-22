@@ -27,7 +27,7 @@ pub struct AccountChain {
     #[serde(skip_serializing, skip_deserializing)]
     index_by_pubkey: HashMap<PublicKey, AccountChainIndex>,
 
-    /// Mapping from group to a list of its tenants
+    /// Mapping from group to a list of its members
     #[serde(skip_serializing, skip_deserializing)]
     index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>>,
 
@@ -171,7 +171,6 @@ impl AccountChain {
         // or { 1 -> [0,1,2,3], 2 -> [0,1,2,3] } ?
         // and why is it useful
         group.push(group_id as GroupIndex);
-        // TODO: Avoid updating index_by_group
         Ok(())
     }
 
@@ -270,7 +269,6 @@ impl AccountChain {
     ) -> Option<AccountRow> {
         if let Some(db) = self.db.as_ref() {
             tracing::trace!("reading account row from db");
-            println!("reading account row from db");
             let data = db.get_pinned(Self::db_group_key(group, group_id)).ok()?;
             return data.map(|row| bincode::deserialize(&row).expect("expected to deserialize"));
         }
@@ -324,10 +322,12 @@ mod test {
         chain
     }
 
-    // TODO: use random path as tests are ran in parallel and rocksdb holds a lock when it opens
-    // using --test-threads=1 avoids this problem
     fn db() -> DBWithThreadMode<MultiThreaded> {
-        let path = format!("/tmp/blockchain/rocksdb/{}", rand::random::<u64>());
+        let path = format!(
+            "/tmp/blockchain/rocksdb/{}-{}",
+            chrono::Local::now().to_rfc3339(),
+            &rand::random::<u32>()
+        );
         if let Err(e) = DB::destroy(&Options::default(), &path) {
             if e.kind() != ErrorKind::IOError
                 || !e.to_string().ends_with("No such file or directory")
