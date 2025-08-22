@@ -11,6 +11,37 @@ use crate::primitives::{AccountChain, AccountRow};
 
 pub type RocksDB = rocksdb::DBWithThreadMode<MultiThreaded>;
 
+pub enum RocksDBPrefixes {
+    Account = 0x01,
+    AccountGroup = 0x02,
+}
+
+impl RocksDBPrefixes {
+    pub fn as_byte(self) -> u8 {
+        self as u8
+    }
+}
+
+#[macro_export]
+macro_rules! rocksdb_make_key {
+    ($p:expr $(, $d:expr)* $(,)?) => {
+        {
+            #[allow(unused_mut)]
+            let mut cap = 1;
+            $(
+                cap += $d.len();
+            )*
+            let mut key = Vec::with_capacity(cap);
+            key.push($p.as_byte());
+            $(
+                key.push(0xFF);
+                key.extend_from_slice($d);
+            )*
+            key
+        }
+    };
+}
+
 // FIXME: it failed in mtrx with None for fee and reward data
 pub fn serialize_vec_option<S>(
     maybe_vec: &Option<Vec<u8>>,

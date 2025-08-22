@@ -3,6 +3,7 @@ use std::{path::Path, sync::Arc};
 use anyhow::Result;
 use bincode::serialize;
 use primitive_types::U256;
+use rocksdb::{Options, SliceTransform};
 use serde::{Deserialize, Serialize};
 
 use crate::common::RocksDB;
@@ -34,7 +35,9 @@ impl Blockchain {
     }
 
     pub fn with_storage<P: AsRef<Path>>(mut self, storage_path: P) -> Result<Self> {
-        let db = Arc::new(RocksDB::open_default(storage_path)?);
+        let mut db_options = Options::default();
+        db_options.set_prefix_extractor(SliceTransform::create_fixed_prefix(1));
+        let db = Arc::new(RocksDB::open(&db_options, storage_path)?);
         self.db = Some(db.clone());
         self.account_chain = self.account_chain.with_storage(db);
         Ok(self)
