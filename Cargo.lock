@@ -949,28 +949,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bincode",
- "chrono",
- "dirs",
- "ed25519-dalek",
- "hex",
- "impl-serde",
- "libp2p",
- "primitive-types",
- "rand 0.8.5",
- "rocksdb",
- "serde",
- "serde_with",
- "sha3",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2195,6 +2173,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a5f43f184355eefb8d17fc948dbecf6c13be3c141f20d834ae842193a448c72a"
 
 [[package]]
+name = "libcore"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bincode",
+ "chrono",
+ "dirs",
+ "ed25519-dalek",
+ "hex",
+ "impl-serde",
+ "libp2p",
+ "primitive-types",
+ "rand 0.8.5",
+ "rocksdb",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "sha3",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "libloading"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3224,8 +3225,8 @@ dependencies = [
  "chrono",
  "clap",
  "config",
- "core",
  "hex",
+ "libcore",
  "libp2p",
  "primitive-types",
  "rand 0.9.1",
@@ -4214,9 +4215,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.125"
+version = "1.0.143"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83c8e735a073ccf5be70aa8066aa984eaf2fa000db6c8d0100ae605b366d31ed"
+checksum = "d401abef1d108fbd9cbaebc3e46611f4b1021f714a0597a71f41ee463f5f4a5a"
 dependencies = [
  "itoa",
  "memchr",

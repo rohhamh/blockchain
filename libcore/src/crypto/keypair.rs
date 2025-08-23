@@ -31,6 +31,9 @@ pub fn generate_keypair() -> Keypair {
     }
 }
 
+pub trait U256String {
+}
+
 pub trait Pkcs8V15Pem {
     fn to_pem(&self) -> Result<String, pem::Error>;
 }

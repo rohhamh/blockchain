@@ -1,7 +1,4 @@
-use crate::{
-    common::{deserialize_vec_option, serialize_vec_option},
-    primitives::PublicKey,
-};
+use crate::primitives::PublicKey;
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
@@ -46,10 +43,6 @@ pub struct TrxData {
     pub timestamp: Timestamp,
 
     /// Arbitrary data
-    #[serde(
-        serialize_with = "serialize_vec_option",
-        deserialize_with = "deserialize_vec_option"
-    )]
     pub data: Option<Vec<u8>>,
 }
 

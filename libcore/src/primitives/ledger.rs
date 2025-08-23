@@ -43,13 +43,6 @@ impl Ledger {
         rocksdb_make_key!(RocksDBPrefixes::Transaction, &key, trx_hash.as_bytes())
     }
 
-    fn db_trx_key_into_parts(key: Vec<u8>) -> [u8; 32] {
-        let key_parts: Vec<_> = key.split(|b| *b == 0xFF).collect();
-        let mut bytes = [0u8; 32];
-        bytes.copy_from_slice(&key_parts[1][..32]);
-        bytes
-    }
-
     pub fn get_transactions(&self, identity: super::PublicKey) -> Option<TrxChain> {
         if let Some(db) = self.db.as_ref() {
             let prefix = Self::db_trx_identity_prefix(identity);
