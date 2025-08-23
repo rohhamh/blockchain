@@ -154,11 +154,11 @@ impl AccountChain {
     }
 
     pub fn add(&mut self, account: AccountRow) -> anyhow::Result<()> {
+        if self.has(&account.public_key)? {
+            bail!("account table already contains key");
+        }
         if self.db.is_some() {
             return self.add_db(account);
-        }
-        if self.index_by_pubkey.contains_key(&account.public_key) {
-            bail!("account table already contains key");
         }
         let len = self.accounts.len();
         self.index_by_pubkey
@@ -524,4 +524,19 @@ mod test {
         assert!(witness.is_some());
         assert_eq!(witness.unwrap().id_in_group, 0);
     }
+
+    #[test]
+    fn add_duplicate() {
+        let mut chain = new_chain(two_rows());
+        let res = chain.add(two_rows()[0].clone());
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn add_duplicate_no_db() {
+        let mut chain = new_chain_no_db(two_rows());
+        let res = chain.add(two_rows()[0].clone());
+        assert!(res.is_err());
+    }
 }
+
