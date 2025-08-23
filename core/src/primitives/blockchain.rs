@@ -37,7 +37,11 @@ impl Blockchain {
     pub fn with_storage<P: AsRef<Path>>(mut self, storage_path: P) -> Result<Self> {
         let mut db_options = Options::default();
         db_options.set_prefix_extractor(SliceTransform::create_fixed_prefix(1));
-        let db = Arc::new(RocksDB::open(&db_options, storage_path)?);
+        db_options.create_if_missing(true);
+        let db = Arc::new(RocksDB::open(
+            &db_options,
+            storage_path.as_ref().join("rocksdb"),
+        )?);
         self.db = Some(db.clone());
         self.account_chain = self.account_chain.with_storage(db);
         Ok(self)
@@ -45,7 +49,8 @@ impl Blockchain {
 
     pub async fn save(&self) -> Result<()> {
         let db = self.db.as_ref().unwrap();
-        db.clone().put("account_chain", serialize(&self.account_chain)?)?;
+        db.clone()
+            .put("account_chain", serialize(&self.account_chain)?)?;
         Ok(())
     }
 

@@ -75,7 +75,14 @@ pub async fn handle_publish_message(
                 return;
             }
             let account_table = blockchain.get_account_chain_mut();
-            if !account_table.has(&account_row.public_key) {
+            let has_key = match account_table.has(&account_row.public_key) {
+                Ok(d) => d,
+                Err(e) => {
+                    tracing::error!("error checking whether account_table contains public key: {e}");
+                    return
+                },
+            };
+            if !has_key {
                 tracing::info!(
                     "updating account_table with group {} and group member {}",
                     account_row.group,

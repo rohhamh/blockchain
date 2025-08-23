@@ -15,7 +15,7 @@ use libcore::crypto::keypair::{self, Keypair};
 
 use crate::network::p2p::Swarm;
 
-pub fn get_keypair(data_dir: String) -> Result<Keypair> {
+pub fn get_keypair(data_dir: &str) -> Result<Keypair> {
     let key_path = Path::new(&data_dir).join("account.key");
     if !Path::exists(&key_path) {
         if let Some(parent) = key_path.parent() {
@@ -84,7 +84,7 @@ pub fn get_account_chain_next_witnesses(
         .fold(0u64, |acc, subarray| acc ^ subarray);
 
     let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-    if let Some(row) = chain.get_account_row(&identity) {
+    if let Some(row) = chain.get_account_row(&identity)? {
         // TODO: do not unwrap?
         range.remove(row.id_in_group.try_into().unwrap());
     }
@@ -109,7 +109,7 @@ pub fn get_trx_chain_next_witnesses<'a>(
     };
 
     let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-    if let Some(row) = account_chain.get_account_row(&identity) {
+    if let Some(row) = account_chain.get_account_row(&identity)? {
         // TODO: do not unwrap?
         range.remove(row.id_in_group.try_into().unwrap());
     }

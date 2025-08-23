@@ -20,15 +20,15 @@ use tracing_log::LogTracer;
 use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
 struct NodeContext {
-    blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
-    keypair: libcore::crypto::keypair::Keypair,
-    api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
-    trx_pool_channels: (
+    pub blockchain: Arc<Mutex<libcore::primitives::blockchain::Blockchain>>,
+    pub keypair: libcore::crypto::keypair::Keypair,
+    pub api_channels: (Sender<api::types::Data>, Receiver<api::types::Data>),
+    pub trx_pool_channels: (
         Sender<primitives::MultiTransaction>,
         Receiver<MultiTransaction>,
     ),
-    swarm: network::p2p::Swarm,
-    net: String,
+    pub swarm: network::p2p::Swarm,
+    pub net: String,
 }
 
 #[tokio::main]

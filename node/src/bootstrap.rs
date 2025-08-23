@@ -14,27 +14,9 @@ use crate::{
     trx_pool::run_tx_pool,
     NodeContext,
 };
-use libcore::{
-    crypto::keypair::Keypair,
-    primitives::{Blockchain, MultiTransaction},
-};
+use libcore::primitives::{Blockchain, MultiTransaction};
 
 impl NodeContext {
-    fn new(net: &str, keypair: Keypair, config: network::p2p::SwarmConfig) -> Result<Self> {
-        let blockchain = fs::read_to_string("./state.json").expect("can't read state");
-        let blockchain: Blockchain = serde_json::from_str(&blockchain).expect("unable to convert");
-        let blockchain = Arc::new(Mutex::new(blockchain));
-
-        Ok(Self {
-            blockchain,
-            keypair: keypair.clone(),
-            api_channels: mpsc::channel(32),
-            trx_pool_channels: mpsc::channel(32),
-            swarm: network::p2p::Swarm::new(config)?,
-            net: net.to_string(),
-        })
-    }
-
     fn setup_swarm(&mut self, listen_address: String, port: String) -> anyhow::Result<()> {
         self.swarm.subscribe_to_topic(&self.net)?;
         self.swarm
@@ -62,7 +44,7 @@ impl NodeContext {
 }
 
 pub async fn bootstrap(args: cli::Args) -> Result<()> {
-    let keypair = common::get_keypair(args.data_dir)?;
+    let keypair = common::get_keypair(&args.data_dir)?;
     let swarm_config = SwarmConfig {
         topic: &args.network,
         identity: keypair.clone(),
@@ -70,7 +52,24 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         kad: args.kademlia,
         bootnodes: args.bootnodes,
     };
-    let mut node = NodeContext::new(&args.network, keypair.clone(), swarm_config)?;
+
+    let mut blockchain: Blockchain = Blockchain::new();
+    if let Some(path) = args.state_file {
+        let blockchain_json = fs::read_to_string(path).expect("can't read state");
+        blockchain = serde_json::from_str(&blockchain_json).expect("unable to convert");
+    } else if !args.memory_only {
+        blockchain = blockchain.with_storage(args.data_dir)?;
+    };
+    let blockchain = Arc::new(Mutex::new(blockchain));
+
+    let mut node = NodeContext {
+        blockchain,
+        keypair: keypair.clone(),
+        api_channels: mpsc::channel(32),
+        trx_pool_channels: mpsc::channel(32),
+        swarm: network::p2p::Swarm::new(swarm_config)?,
+        net: args.network.to_string(),
+    };
 
     let _ = node.setup_swarm(args.listen_address, args.port);
 
