@@ -1,10 +1,12 @@
 use std::{collections::HashMap, sync::Arc};
 
 use bincode::serialize;
-use rocksdb::{DBWithThreadMode, SingleThreaded};
 use serde::{Deserialize, Serialize};
 
-use crate::{common::RocksDBPrefixes, rocksdb_make_key};
+use crate::{
+    common::{RocksDB, RocksDBPrefixes},
+    rocksdb_make_key,
+};
 
 use super::{MultiTransaction, PublicKey, Transaction, TrxChain};
 
@@ -13,7 +15,7 @@ pub struct Ledger {
     pub ledger: HashMap<super::PublicKey, TrxChain>,
 
     #[serde(skip_serializing, skip_deserializing)]
-    db: Option<Arc<DBWithThreadMode<SingleThreaded>>>,
+    db: Option<Arc<RocksDB>>,
 }
 
 impl Ledger {
@@ -24,7 +26,7 @@ impl Ledger {
         }
     }
 
-    pub fn with_storage(mut self, db: Arc<DBWithThreadMode<SingleThreaded>>) -> Self {
+    pub fn with_storage(mut self, db: Arc<RocksDB>) -> Self {
         self.db = Some(db);
         self
     }
@@ -119,13 +121,9 @@ impl Ledger {
 
     pub fn contains_account(&self, identity: super::PublicKey) -> bool {
         if let Some(db) = self.db.as_ref() {
-            return match db.get_pinned("trx".to_string() + &identity.to_string()) {
-                Err(e) => {
-                    tracing::error!("error fetching trx from db: {e}");
-                    panic!("error fetching trx from db: {e}");
-                }
-                Ok(data) => data.is_some(),
-            };
+            let prefix = Self::db_trx_identity_prefix(identity);
+            let mut iter = db.prefix_iterator(prefix);
+            return iter.next().is_some();
         }
         self.ledger.contains_key(&identity)
     }
@@ -134,5 +132,175 @@ impl Ledger {
 impl Default for Ledger {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::sync::Arc;
+
+    use primitive_types::U256;
+    use rocksdb::{DBWithThreadMode, ErrorKind, MultiThreaded, Options, DB};
+
+    use crate::primitives::{
+        transaction::{Kind, TrxData, Version},
+        MultiTransaction, Transaction,
+    };
+
+    use super::Ledger;
+
+    fn u256_1() -> U256 {
+        U256([1, 1, 1, 1])
+    }
+
+    fn u256_2() -> U256 {
+        U256([2, 2, 2, 2])
+    }
+
+    fn u256_3() -> U256 {
+        U256([3, 3, 3, 3])
+    }
+
+    fn db() -> DBWithThreadMode<MultiThreaded> {
+        let db_path = format!(
+            "/tmp/blockchain/rocksdb/{}-{}",
+            chrono::Local::now().to_rfc3339(),
+            &rand::random::<u32>()
+        );
+        if let Err(e) = DB::destroy(&Options::default(), &db_path) {
+            if e.kind() != ErrorKind::IOError
+                || !e.to_string().ends_with("No such file or directory")
+            {
+                panic!("failed to clean the rocksdb data directory before creating a new one: {e}");
+            }
+        }
+        DBWithThreadMode::open_default(&db_path).expect("failed to init db")
+    }
+
+    fn new_ledger_no_db() -> Ledger {
+        Ledger::new()
+    }
+
+    fn new_ledger_db() -> Ledger {
+        Ledger::new().with_storage(Arc::new(db()))
+    }
+
+    fn sample_transaction() -> Transaction {
+        let mut trx = Transaction::new_with_tx_data(TrxData {
+            version: Version::One,
+            nonce: 0,
+            amount: 100,
+            recipient: u256_2(),
+            prev_incoming_trxs_hash: None,
+            timestamp: Default::default(),
+            data: None,
+        });
+        trx.sender = Some(u256_1());
+        trx.hash().unwrap();
+        trx
+    }
+
+    #[test]
+    fn new() {
+        let ledger = new_ledger_no_db();
+        assert!(ledger.ledger.is_empty());
+    }
+
+    #[test]
+    fn add_transactions_no_db() {
+        let mut ledger = new_ledger_no_db();
+        let trx = sample_transaction();
+        ledger.add_transactions(trx).unwrap();
+        assert!(ledger.contains_account(u256_1()));
+        assert!(ledger.contains_account(u256_2()));
+        let sender_chain = ledger.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 1);
+        assert_eq!(sender_chain.chain[0].inner.amount, 100);
+        let recipient_chain = ledger.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 1);
+        assert_eq!(recipient_chain.chain[0].inner.amount, -100);
+    }
+
+    #[test]
+    fn add_transactions_db() {
+        let mut ledger = new_ledger_db();
+        let trx = sample_transaction();
+        ledger.add_transactions(trx.clone()).unwrap();
+        let sender_chain = ledger.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 1);
+        assert_eq!(sender_chain.chain[0].inner.amount, 100);
+        let recipient_chain = ledger.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 1);
+        assert_eq!(recipient_chain.chain[0].inner.amount, -100);
+    }
+
+    #[test]
+    fn add_from_multi_transaction_no_db() {
+        let mut ledger = new_ledger_no_db();
+        let payment_trx = sample_transaction();
+
+        let mut fee_trx = sample_transaction();
+        fee_trx.kind = Kind::Fee;
+        fee_trx.inner.amount = 1;
+
+        let mut reward_trx = sample_transaction();
+        reward_trx.kind = Kind::Reward;
+        reward_trx.inner.recipient = u256_3();
+        reward_trx.inner.amount = 1;
+
+        let mtrx = MultiTransaction::new(&[payment_trx, fee_trx, reward_trx]);
+        ledger.add_from_multi_transaction(mtrx).unwrap();
+
+        assert!(ledger.contains_account(u256_1()));
+        assert!(ledger.contains_account(u256_2()));
+        assert!(ledger.contains_account(u256_3()));
+
+        let sender_chain = ledger.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 2); // payment + fee
+
+        let recipient_chain = ledger.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 2); // payment + fee (negated)
+
+        let witness_chain = ledger.get_transactions(u256_3()).unwrap();
+        assert_eq!(witness_chain.chain.len(), 1); // reward
+        assert_eq!(witness_chain.chain[0].inner.amount, -1);
+    }
+
+    #[test]
+    fn contains_account_db() {
+        let mut ledger = new_ledger_db();
+        let trx = sample_transaction();
+        ledger.add_transactions(trx.clone()).unwrap();
+        assert!(ledger.contains_account(u256_1()));
+        assert!(ledger.contains_account(u256_2()));
+        assert!(!ledger.contains_account(u256_3()));
+    }
+
+    #[test]
+    fn add_from_multi_transaction_db() {
+        let mut ledger = new_ledger_db();
+        let payment_trx = sample_transaction();
+
+        let mut fee_trx = sample_transaction();
+        fee_trx.kind = Kind::Fee;
+        fee_trx.inner.amount = 1;
+
+        let mut reward_trx = sample_transaction();
+        reward_trx.kind = Kind::Reward;
+        reward_trx.inner.recipient = u256_3();
+        reward_trx.inner.amount = 1;
+
+        let mtrx = MultiTransaction::new(&[payment_trx, fee_trx, reward_trx]);
+        ledger.add_from_multi_transaction(mtrx).unwrap();
+
+        let sender_chain = ledger.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 2); // payment + fee
+
+        let recipient_chain = ledger.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 2); // payment + fee (negated)
+
+        let witness_chain = ledger.get_transactions(u256_3()).unwrap();
+        assert_eq!(witness_chain.chain.len(), 1); // reward
+        assert_eq!(witness_chain.chain[0].inner.amount, -1);
     }
 }
