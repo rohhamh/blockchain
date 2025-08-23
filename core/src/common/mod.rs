@@ -14,6 +14,7 @@ pub type RocksDB = rocksdb::DBWithThreadMode<MultiThreaded>;
 pub enum RocksDBPrefixes {
     Account = 0x01,
     AccountGroup = 0x02,
+    Transaction = 0x03,
 }
 
 impl RocksDBPrefixes {
