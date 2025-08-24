@@ -121,6 +121,10 @@ impl AccountChain {
         rocksdb_make_key!(RocksDBPrefixes::AccountGroup, &group.to_be_bytes())
     }
 
+    fn db_account_prefix() -> Vec<u8> {
+        rocksdb_make_key!(RocksDBPrefixes::Account)
+    }
+
     pub fn with_storage(mut self, db: Arc<RocksDB>) -> Self {
         self.db = Some(db);
         self
@@ -302,8 +306,26 @@ impl AccountChain {
         self.get_account_row_by_group_and_group_id(group, 0)
     }
 
-    pub fn accounts(&self) -> &Vec<AccountRow> {
-        &self.accounts
+    pub fn accounts(&self) -> Vec<AccountRow> {
+        if let Some(db) = self.db.as_ref() {
+            let prefix = Self::db_account_prefix();
+            let iter = db.prefix_iterator(&prefix);
+            let rows: Vec<_> = iter
+                .into_iter()
+                .take_while(|r| {
+                    let (k, _) = r.clone().expect("error iterating over db_group_id prefix");
+                    k.starts_with(&prefix)
+                })
+                .map(|row| {
+                    let (_, v) = row.expect("error iterating over db_group_id prefix");
+                    let account_row: AccountRow =
+                        bincode::deserialize(&v).expect("expected db data to deserialize");
+                    account_row
+                })
+                .collect();
+            return rows;
+        }
+        self.accounts.clone()
     }
     pub fn accounts_mut(&mut self) -> &mut Vec<AccountRow> {
         &mut self.accounts
@@ -537,6 +559,20 @@ mod test {
         let mut chain = new_chain_no_db(two_rows());
         let res = chain.add(two_rows()[0].clone());
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn accounts_no_db() {
+        let chain = new_chain_no_db(two_rows());
+        let accounts = chain.accounts();
+        assert_eq!(accounts.len(), 2);
+    }
+
+    #[test]
+    fn accounts() {
+        let chain = new_chain(two_rows());
+        let accounts = chain.accounts();
+        assert_eq!(accounts.len(), 2);
     }
 }
 
