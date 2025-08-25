@@ -1,6 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use bincode::serialize;
+use primitive_types::U256;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -31,6 +32,10 @@ impl Ledger {
         self
     }
 
+    fn db_trx_prefix() -> Vec<u8> {
+        rocksdb_make_key!(RocksDBPrefixes::Transaction)
+    }
+
     fn db_trx_identity_prefix(public_key: PublicKey) -> Vec<u8> {
         let mut key = [0u8; 32];
         public_key.to_big_endian(&mut key);
@@ -41,6 +46,31 @@ impl Ledger {
         let mut key = [0u8; 32];
         public_key.to_big_endian(&mut key);
         rocksdb_make_key!(RocksDBPrefixes::Transaction, &key, trx_hash.as_bytes())
+    }
+
+    pub fn get_all_identities(&self) -> anyhow::Result<Vec<U256>> {
+        if let Some(db) = self.db.as_ref() {
+            let prefix = Self::db_trx_prefix();
+            let iter = db.prefix_iterator(&prefix);
+            let rows = iter
+                .into_iter()
+                .take_while(|r| {
+                    let (k, _) = r.as_ref().expect("db iteration failure");
+                    k.starts_with(&prefix)
+                })
+                .map(|r| r.unwrap().0);
+            let mut trxs: Vec<_> = rows
+                .map(|r| {
+                    let mut key = [0u8; 32];
+                    key.copy_from_slice(&r[2..34]);
+                    super::PublicKey::from_big_endian(&key)
+                })
+                .collect();
+            trxs.sort();
+            trxs.dedup();
+            return Ok(trxs);
+        }
+        Ok(self.ledger.keys().cloned().collect())
     }
 
     pub fn get_transactions(&self, identity: super::PublicKey) -> Option<TrxChain> {
@@ -79,7 +109,7 @@ impl Ledger {
                 anyhow::bail!("can't save unhashed transactoins");
             };
             let key = Self::db_trx_chain_item_key(identity, hash.to_string());
-            db.put(key, serialize(&trx)?)?;
+            db.put(&key, serialize(&trx)?)?;
             return Ok(());
         }
         self.ledger.entry(identity).or_default().push(trx);
@@ -92,10 +122,13 @@ impl Ledger {
             .expect("tried adding trx without sender to ledger");
         let recipient = trx.inner.recipient;
 
-        self.push_transaction(sender, trx.clone())?;
-
+        // NOTE: In self payments done for testing purposes, recipient and sender are the same
+        // account, causing them to overwrite each other. To preserve the extra balance of sender
+        // the recipient is added first
         trx.inner.amount *= -1;
-        self.push_transaction(recipient, trx)?;
+        self.push_transaction(recipient, trx.clone())?;
+        trx.inner.amount *= -1;
+        self.push_transaction(sender, trx.clone())?;
         Ok(())
     }
 
@@ -295,5 +328,43 @@ mod test {
         let witness_chain = ledger.get_transactions(u256_3()).unwrap();
         assert_eq!(witness_chain.chain.len(), 1); // reward
         assert_eq!(witness_chain.chain[0].inner.amount, -1);
+    }
+
+    #[test]
+    fn with_storage() {
+        let mut ledger = new_ledger_no_db();
+        assert!(ledger.db.is_none());
+        let db = Arc::new(db());
+        ledger = ledger.with_storage(db);
+        assert!(ledger.db.is_some());
+    }
+
+    #[test]
+    fn get_all_identities_no_db() {
+        let mut ledger = new_ledger_no_db();
+        ledger.add_transactions(sample_transaction()).unwrap();
+        let identities = ledger.get_all_identities().unwrap();
+        assert_eq!(identities.len(), 2);
+        assert!(identities.contains(&u256_1()));
+        assert!(identities.contains(&u256_2()));
+    }
+
+    #[test]
+    fn get_all_identities_db() {
+        let mut ledger = new_ledger_db();
+        ledger.add_transactions(sample_transaction()).unwrap();
+        let identities = ledger.get_all_identities().unwrap();
+        assert_eq!(identities.len(), 2);
+        assert!(identities.contains(&u256_1()));
+        assert!(identities.contains(&u256_2()));
+    }
+
+    #[test]
+    fn contains_account_no_db() {
+        let mut ledger = new_ledger_no_db();
+        ledger.add_transactions(sample_transaction()).unwrap();
+        assert!(ledger.contains_account(u256_1()));
+        assert!(ledger.contains_account(u256_2()));
+        assert!(!ledger.contains_account(u256_3()));
     }
 }

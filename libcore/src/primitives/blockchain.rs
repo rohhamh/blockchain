@@ -2,7 +2,6 @@ use std::{path::Path, sync::Arc};
 
 use anyhow::Result;
 use bincode::serialize;
-use primitive_types::U256;
 use rocksdb::{Options, SliceTransform};
 use serde::{Deserialize, Serialize};
 
@@ -43,11 +42,12 @@ impl Blockchain {
             storage_path.as_ref().join("rocksdb"),
         )?);
         self.db = Some(db.clone());
-        self.account_chain = self.account_chain.with_storage(db);
+        self.account_chain = self.account_chain.with_storage(db.clone());
+        self.ledger = self.ledger.with_storage(db);
         Ok(self)
     }
 
-    pub fn add_blockchain(mut self, blockchain: &Blockchain) -> Result<Blockchain> {
+    pub fn add_blockchain(mut self, blockchain: &Blockchain) -> Blockchain {
         for a in blockchain.account_chain.accounts().iter() {
             let _ = self.account_chain.add(a.clone());
         }
@@ -56,7 +56,24 @@ impl Blockchain {
                 let _ = self.ledger.add_transactions(tx);
             }
         }
-        Ok(self)
+        self
+    }
+
+    /// Loads db data into account_chain and ledger in memory and returns a new Blockchain instance
+    /// (to be dropped after).
+    /// Useful as a temporary work around to allow deserialization of the blockchain object as
+    /// response in get-blockchain and the like's APIs.
+    /// Should be used on a blockchain with storage.
+    pub fn copy_mem(&self) -> Blockchain {
+        let mut bc = Blockchain::new();
+        let rows = self.account_chain.accounts();
+        bc.account_chain = AccountChain::new(rows);
+        let identities = self.ledger.get_all_identities().unwrap();
+        bc.ledger.ledger = identities
+            .iter()
+            .map(|id| (*id, self.ledger.get_transactions(*id).unwrap()))
+            .collect();
+        bc
     }
 
     pub async fn save(&self) -> Result<()> {
@@ -68,10 +85,6 @@ impl Blockchain {
 
     pub fn get_latest_account(&self) -> AccountRow {
         self.account_chain.accounts().last().unwrap().clone()
-    }
-
-    pub fn get_difficulty(&self) -> U256 {
-        U256::MAX / (u16::from(u8::MAX) * 200)
     }
 
     pub fn get_account_chain(&self) -> &AccountChain {

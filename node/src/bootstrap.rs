@@ -58,9 +58,9 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         blockchain = blockchain.with_storage(args.data_dir)?;
         if let Some(path) = &args.state_file {
             let blockchain_json = fs::read_to_string(path).expect("can't read state");
-            let state_blockchain: Blockchain =
-                serde_json::from_str(&blockchain_json).expect("unable to convert");
-            blockchain = blockchain.add_blockchain(&state_blockchain)?;
+            let state_blockchain: Blockchain = serde_json::from_str(&blockchain_json)
+                .expect("bad state file, could not parse blockchain from state file");
+            blockchain = blockchain.add_blockchain(&state_blockchain);
         }
     } else if let Some(path) = args.state_file {
         let blockchain_json = fs::read_to_string(path).expect("can't read state");
