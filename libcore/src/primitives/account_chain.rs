@@ -327,6 +327,7 @@ impl AccountChain {
         }
         self.accounts.clone()
     }
+
     pub fn accounts_mut(&mut self) -> &mut Vec<AccountRow> {
         &mut self.accounts
     }
@@ -575,4 +576,3 @@ mod test {
         assert_eq!(accounts.len(), 2);
     }
 }
-

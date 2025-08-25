@@ -71,7 +71,8 @@ pub fn get_account_chain_next_witnesses(
     chain: &AccountChain,
     identity: PublicKey,
 ) -> Result<Vec<AccountRow>> {
-    let Some(last_account) = chain.accounts().last() else {
+    let accounts = chain.accounts();
+    let Some(last_account) = accounts.last() else {
         bail!("empty account chain");
     };
 
@@ -101,7 +102,8 @@ pub fn get_trx_chain_next_witnesses<'a>(
     trx_chain: &'a TrxChain,
     identity: PublicKey,
 ) -> Result<Vec<AccountRow>> {
-    let Some(last_account) = account_chain.accounts().last() else {
+    let accounts = account_chain.accounts();
+    let Some(last_account) = accounts.last() else {
         bail!("empty account chain");
     };
     let Some(last_trx) = trx_chain.get_last() else {

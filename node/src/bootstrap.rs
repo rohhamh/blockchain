@@ -54,12 +54,19 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     };
 
     let mut blockchain: Blockchain = Blockchain::new();
-    if let Some(path) = args.state_file {
+    if !args.memory_only {
+        blockchain = blockchain.with_storage(args.data_dir)?;
+        if let Some(path) = &args.state_file {
+            let blockchain_json = fs::read_to_string(path).expect("can't read state");
+            let state_blockchain: Blockchain =
+                serde_json::from_str(&blockchain_json).expect("unable to convert");
+            blockchain = blockchain.add_blockchain(&state_blockchain)?;
+        }
+    } else if let Some(path) = args.state_file {
         let blockchain_json = fs::read_to_string(path).expect("can't read state");
         blockchain = serde_json::from_str(&blockchain_json).expect("unable to convert");
-    } else if !args.memory_only {
-        blockchain = blockchain.with_storage(args.data_dir)?;
-    };
+    }
+
     let blockchain = Arc::new(Mutex::new(blockchain));
 
     let mut node = NodeContext {

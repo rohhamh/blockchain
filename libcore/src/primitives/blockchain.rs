@@ -47,6 +47,18 @@ impl Blockchain {
         Ok(self)
     }
 
+    pub fn add_blockchain(mut self, blockchain: &Blockchain) -> Result<Blockchain> {
+        for a in blockchain.account_chain.accounts().iter() {
+            let _ = self.account_chain.add(a.clone());
+        }
+        for (_k, v) in blockchain.ledger.ledger.iter() {
+            for tx in v.chain.clone() {
+                let _ = self.ledger.add_transactions(tx);
+            }
+        }
+        Ok(self)
+    }
+
     pub async fn save(&self) -> Result<()> {
         let db = self.db.as_ref().unwrap();
         db.clone()

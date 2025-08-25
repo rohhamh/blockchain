@@ -42,7 +42,7 @@
               "recipient": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
               "prev_outgoing_trxs_hash": null,
               "timestamp": 10000,
-              "data": "0x0"
+              "data": null
             },
             "hash": "0xd5e519826b45da5629db5205e7f285ecbccf5e3d81d6c7f13d575920284e5cf0",
             "sender": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",

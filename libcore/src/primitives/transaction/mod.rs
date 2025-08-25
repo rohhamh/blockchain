@@ -188,7 +188,8 @@ impl Transaction {
             bail!("empty trx chain");
         };
 
-        let Some(last_account) = account_chain.accounts().last() else {
+        let accounts = account_chain.accounts();
+        let Some(last_account) = accounts.last() else {
             bail!("empty account chain");
         };
 
