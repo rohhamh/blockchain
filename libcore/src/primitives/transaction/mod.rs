@@ -119,7 +119,7 @@ impl Transaction {
         };
         let Some(unverified_trxs) = v else { return };
 
-        let mut trxs = Transactions(unverified_trxs.into_iter().cloned().collect());
+        let mut trxs = Transactions(unverified_trxs);
         trxs.0.sort_by_key(|t| t.inner.timestamp.0);
         let hash = trxs.hash();
         self.inner.prev_incoming_trxs_hash = Some(PrevIncomingTrxHashes(hash.as_slice().into()));
@@ -234,7 +234,7 @@ impl Transaction {
                     bail!("sender must hash prev incoming trxs")
                 };
 
-                let mut trxs = Transactions(v.into_iter().cloned().collect());
+                let mut trxs = Transactions(v);
                 trxs.0.sort_by_key(|t| t.inner.timestamp.0);
 
                 ensure!(

@@ -1,26 +1,100 @@
+use std::sync::Arc;
+
 use anyhow::{bail, Result};
 use primitive_types::U256;
 use serde::{Deserialize, Serialize};
+
+use crate::{
+    common::{RocksDB, RocksDBPrefixes},
+    rocksdb_make_key,
+};
 
 use super::Transaction;
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct TrxChain {
     pub owner: U256,
+    #[serde(skip_serializing, skip_deserializing)]
     pub chain: Vec<Transaction>,
+
+    #[serde(skip_serializing, skip_deserializing)]
+    db: Option<Arc<RocksDB>>,
 }
 
 impl TrxChain {
     pub fn new(owner: U256, chain: Vec<Transaction>) -> Self {
-        Self { owner, chain }
+        Self {
+            owner,
+            chain,
+            db: None,
+        }
     }
 
-    pub fn push(&mut self, trx: Transaction) {
+    pub fn with_storage(mut self, db: Arc<RocksDB>) -> Self {
+        self.db = Some(db);
+        self
+    }
+
+    fn db_trx_identity_prefix(&self) -> Vec<u8> {
+        let mut key = [0u8; 32];
+        self.owner.to_big_endian(&mut key);
+        rocksdb_make_key!(RocksDBPrefixes::Transaction, &key)
+    }
+
+    fn db_trx_chain_item_key(&self, trx_hash: String) -> Vec<u8> {
+        let mut key = [0u8; 32];
+        self.owner.to_big_endian(&mut key);
+        rocksdb_make_key!(RocksDBPrefixes::Transaction, &key, trx_hash.as_bytes())
+    }
+
+    pub fn get_chain(&self) -> Vec<Transaction> {
+        if let Some(db) = self.db.as_ref() {
+            let prefix = self.db_trx_identity_prefix();
+            let iter = db.prefix_iterator(&prefix);
+            let rows = iter
+                .into_iter()
+                .take_while(|r| {
+                    let (k, _) = r.as_ref().expect("db iteration failure");
+                    k.starts_with(&prefix)
+                })
+                .map(|r| r.unwrap());
+            let trxs: Vec<_> = rows
+                .map(|r| {
+                    let (_, v) = r;
+                    let trx: Transaction = bincode::deserialize(&v).expect("bad data in db");
+                    trx
+                })
+                .collect();
+            return trxs;
+        }
+        self.chain.clone()
+    }
+
+    pub fn push(&mut self, trx: Transaction) -> Result<()> {
+        if let Some(db) = self.db.as_ref() {
+            let Some(ref hash) = trx.hash else {
+                bail!("can't save unhashed transactoins");
+            };
+            let key = self.db_trx_chain_item_key(hash.to_string());
+            db.put(&key, bincode::serialize(&trx)?)?;
+            return Ok(());
+        }
         self.chain.push(trx);
+        Ok(())
     }
 
-    pub fn get_last(&self) -> Option<&Transaction> {
-        self.chain.last()
+    pub fn get_last(&self) -> Option<Transaction> {
+        if let Some(db) = self.db.as_ref() {
+            let prefix = self.db_trx_identity_prefix();
+            let mut iter = db.prefix_iterator(&prefix);
+            let last = iter.next();
+            if let Some(Ok((_, v))) = last {
+                let trx: Transaction = bincode::deserialize(&v).expect("bad data in db");
+                return Some(trx);
+            }
+            return None;
+        }
+        self.chain.last().cloned()
     }
 
     /// Iterates the chain from the end going back and returns received transactions which are not
@@ -29,17 +103,18 @@ impl TrxChain {
     pub fn get_unverified_incoming_trxs(
         &self,
         until_trx: Option<&Transaction>,
-    ) -> Result<Option<Vec<&Transaction>>> {
+    ) -> Result<Option<Vec<Transaction>>> {
+        let chain = self.get_chain();
         let last_idx = if let Some(t) = until_trx {
-            let Some(idx) = self.chain.iter().position(|trx| trx == t) else {
+            let Some(idx) = chain.iter().position(|trx| trx == t) else {
                 bail!("provided transaction not found in chain");
             };
             idx
         } else {
-            self.chain.len()
+            chain.len()
         };
 
-        if let Some(t) = self.chain[..last_idx].last() {
+        if let Some(t) = chain[..last_idx].last() {
             if t.inner.amount > 0 {
                 return Ok(None);
             }
@@ -47,11 +122,11 @@ impl TrxChain {
 
         let mut unverified_incoming_trxs = vec![];
 
-        for t in self.chain[..last_idx].iter().rev() {
+        for t in chain[..last_idx].iter().rev() {
             if t.inner.amount > 0 {
                 break;
             }
-            unverified_incoming_trxs.push(t);
+            unverified_incoming_trxs.push(t.clone());
         }
 
         if unverified_incoming_trxs.is_empty() {
@@ -73,7 +148,123 @@ impl TrxChain {
         //     Some(idx) => idx,
         //     None => return 0,
         // };
-        // self.chain[..last_outgoing_trx_idx + 1].iter().map(|r| r.inner.amount).sum()
-        -self.chain.iter().map(|r| r.inner.amount).sum::<i128>()
+        // self.chain[..last_outgoing_trx_idx + 1].iter()..map(|r| r.inner.amount).sum()
+        -self.get_chain()
+            .iter()
+            .map(|r| r.inner.amount)
+            .sum::<i128>()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::sync::Arc;
+
+    use primitive_types::U256;
+    use rocksdb::{DBWithThreadMode, MultiThreaded, Options, DB};
+
+    use crate::primitives::transaction::{TrxData, Version};
+
+    use super::{Transaction, TrxChain};
+
+    fn u256_1() -> U256 {
+        U256([1, 1, 1, 1])
+    }
+
+    fn u256_2() -> U256 {
+        U256([2, 2, 2, 2])
+    }
+
+    fn db() -> DBWithThreadMode<MultiThreaded> {
+        let db_path = format!(
+            "/tmp/blockchain/rocksdb/{}-{}",
+            chrono::Local::now().to_rfc3339(),
+            &rand::random::<u32>()
+        );
+        DB::destroy(&Options::default(), &db_path).unwrap();
+        DBWithThreadMode::open_default(&db_path).expect("failed to init db")
+    }
+
+    fn new_trx_chain_no_db() -> TrxChain {
+        TrxChain::new(u256_1(), vec![])
+    }
+
+    fn new_trx_chain_db() -> TrxChain {
+        TrxChain::new(u256_1(), vec![]).with_storage(Arc::new(db()))
+    }
+
+    fn sample_transaction() -> Transaction {
+        let mut trx = Transaction::new_with_tx_data(TrxData {
+            version: Version::One,
+            nonce: 0,
+            amount: 100,
+            recipient: u256_2(),
+            prev_incoming_trxs_hash: None,
+            timestamp: Default::default(),
+            data: None,
+        });
+        trx.sender = Some(u256_1());
+        trx.hash().unwrap();
+        trx
+    }
+
+    #[test]
+    fn new() {
+        let trx_chain = new_trx_chain_no_db();
+        assert!(trx_chain.chain.is_empty());
+        assert!(trx_chain.db.is_none());
+    }
+
+    #[test]
+    fn with_storage() {
+        let mut trx_chain = new_trx_chain_no_db();
+        assert!(trx_chain.db.is_none());
+        let db = Arc::new(db());
+        trx_chain = trx_chain.with_storage(db);
+        assert!(trx_chain.db.is_some());
+    }
+
+    #[test]
+    fn push_and_get_last_no_db() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let trx = sample_transaction();
+        trx_chain.push(trx.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx));
+    }
+
+    #[test]
+    fn push_and_get_last_db() {
+        let mut trx_chain = new_trx_chain_db();
+        let trx = sample_transaction();
+        trx_chain.push(trx.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx));
+    }
+
+    #[test]
+    fn get_chain_no_db() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        let chain = trx_chain.get_chain();
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain[0], trx1);
+        assert_eq!(chain[1], trx2);
+    }
+
+    #[test]
+    fn get_chain_db() {
+        let mut trx_chain = new_trx_chain_db();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        let chain = trx_chain.get_chain();
+        assert_eq!(chain.len(), 2);
+        assert!(chain.contains(&trx1));
+        assert!(chain.contains(&trx2));
     }
 }

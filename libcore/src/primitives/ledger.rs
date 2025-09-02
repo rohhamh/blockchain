@@ -59,15 +59,13 @@ impl Ledger {
                     k.starts_with(&prefix)
                 })
                 .map(|r| r.unwrap().0);
-            let mut trxs: Vec<_> = rows
+            let trxs: Vec<_> = rows
                 .map(|r| {
                     let mut key = [0u8; 32];
                     key.copy_from_slice(&r[2..34]);
                     super::PublicKey::from_big_endian(&key)
                 })
                 .collect();
-            trxs.sort();
-            trxs.dedup();
             return Ok(trxs);
         }
         Ok(self.ledger.keys().cloned().collect())
@@ -91,10 +89,7 @@ impl Ledger {
                     trx
                 })
                 .collect();
-            return Some(TrxChain {
-                owner: identity,
-                chain: trxs,
-            });
+            return Some(TrxChain::new(identity, trxs));
         }
         self.ledger.get(&identity).cloned()
     }
@@ -112,8 +107,7 @@ impl Ledger {
             db.put(&key, serialize(&trx)?)?;
             return Ok(());
         }
-        self.ledger.entry(identity).or_default().push(trx);
-        Ok(())
+        self.ledger.entry(identity).or_default().push(trx)
     }
 
     pub fn add_transactions(&mut self, mut trx: Transaction) -> anyhow::Result<()> {
