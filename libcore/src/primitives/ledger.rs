@@ -12,6 +12,7 @@ use crate::{
 use super::{MultiTransaction, PublicKey, Transaction, TrxChain};
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Ledger {
     pub ledger: HashMap<super::PublicKey, TrxChain>,
 

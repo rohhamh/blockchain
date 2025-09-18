@@ -17,44 +17,32 @@
         "witness_signature": "0x9dc2ee9a9c6f607d36a73e278f45a6b8daf5dff5f3a835925e68df28bb6bd3fe4f9839ea7088a42e090bbf06ad115787b1e7b74af8c924022ebd55e040bb2b01",
         "foreign_platform_keys": []
       }
-    ],
-    "index_by_pubkey": {
-      "0x71bb8ce27621c6a3d222a6cde30b18581ce127597c0b7ba31e4a9f40d7075299": 1,
-      "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": 0
-    },
-    "index_by_group": {
-      "0": [
-        0,
-        1
-      ]
-    }
+    ]
   },
   "ledger": {
-    "ledger": {
-      "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": {
-        "owner": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-        "chain": [
-          {
-            "inner": {
-              "version": "One",
-              "nonce": 0,
-              "amount": -200,
-              "recipient": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-              "prev_outgoing_trxs_hash": null,
-              "timestamp": 10000,
-              "data": null
-            },
-            "hash": "0xd5e519826b45da5629db5205e7f285ecbccf5e3d81d6c7f13d575920284e5cf0",
-            "sender": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
-            "signature": "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01",
-            "witness_signatures": [
-              "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01"
-            ],
-            "currency": "default",
-            "kind": "Payment"
-          }
-        ]
-      }
+    "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc": {
+      "owner": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+      "chain": [
+        {
+          "inner": {
+            "version": "One",
+            "nonce": 0,
+            "amount": -200,
+            "recipient": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+            "prev_outgoing_trxs_hash": null,
+            "timestamp": 10000,
+            "data": null
+          },
+          "hash": "0xd5e519826b45da5629db5205e7f285ecbccf5e3d81d6c7f13d575920284e5cf0",
+          "sender": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
+          "signature": "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01",
+          "witness_signatures": [
+            "0x58756136919972e723c645b1bc4d61dd1ec0b3189b58f727c3bd448caa566f3e3be2664b9e8b217acf18f0f3add159b297ea83287df9a59c2b795c23902f7d01"
+          ],
+          "currency": "default",
+          "kind": "Payment"
+        }
+      ]
     }
   }
 }

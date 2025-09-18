@@ -14,7 +14,8 @@ use super::Transaction;
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct TrxChain {
     pub owner: U256,
-    #[serde(skip_serializing, skip_deserializing)]
+
+    // #[serde(skip_serializing, skip_deserializing)]
     pub chain: Vec<Transaction>,
 
     #[serde(skip_serializing, skip_deserializing)]
@@ -266,5 +267,57 @@ mod test {
         assert_eq!(chain.len(), 2);
         assert!(chain.contains(&trx1));
         assert!(chain.contains(&trx2));
+    }
+
+    #[test]
+    fn get_unverified_incoming_trxs() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let mut trx1 = sample_transaction();
+        trx1.inner.amount = -100;
+        let mut trx2 = sample_transaction();
+        trx2.inner.amount = -50;
+        let mut trx3 = sample_transaction();
+        trx3.inner.amount = 200;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        trx_chain.push(trx3.clone()).unwrap();
+
+        let unverified = trx_chain.get_unverified_incoming_trxs(None).unwrap();
+        assert!(unverified.is_none());
+
+        let mut trx4 = sample_transaction();
+        trx4.inner.amount = -20;
+        trx_chain.push(trx4.clone()).unwrap();
+
+        let unverified = trx_chain.get_unverified_incoming_trxs(None).unwrap().unwrap();
+        assert_eq!(unverified.len(), 1);
+        assert_eq!(unverified[0], trx4);
+    }
+
+    #[test]
+    fn get_balance() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let mut trx1 = sample_transaction();
+        trx1.inner.amount = -100;
+        let mut trx2 = sample_transaction();
+        trx2.inner.amount = -50;
+        let mut trx3 = sample_transaction();
+        trx3.inner.amount = 200;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        trx_chain.push(trx3.clone()).unwrap();
+
+        assert_eq!(trx_chain.get_balance(), -50);
+    }
+
+    #[test]
+    fn get_last_multiple() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx2));
     }
 }

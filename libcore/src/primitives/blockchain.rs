@@ -48,11 +48,11 @@ impl Blockchain {
     }
 
     pub fn add_blockchain(mut self, blockchain: &Blockchain) -> Blockchain {
-        for a in blockchain.account_chain.accounts().iter() {
+        for a in blockchain.get_account_chain().accounts().iter() {
             let _ = self.account_chain.add(a.clone());
         }
-        for (_k, v) in blockchain.ledger.ledger.iter() {
-            for tx in v.chain.clone() {
+        for id in blockchain.get_ledger().get_all_identities().unwrap() {
+            for tx in blockchain.get_ledger().get_transactions(id).unwrap().chain {
                 let _ = self.ledger.add_transactions(tx);
             }
         }
@@ -80,6 +80,7 @@ impl Blockchain {
         let db = self.db.as_ref().unwrap();
         db.clone()
             .put("account_chain", serialize(&self.account_chain)?)?;
+        db.clone().put("ledger", serialize(&self.ledger)?)?;
         Ok(())
     }
 
@@ -111,5 +112,66 @@ impl Blockchain {
 impl Default for Blockchain {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::primitives::{
+        transaction::{TrxData, Version},
+        Transaction,
+    };
+    use primitive_types::U256;
+
+    fn u256_1() -> U256 {
+        U256([1, 1, 1, 1])
+    }
+
+    fn u256_2() -> U256 {
+        U256([2, 2, 2, 2])
+    }
+
+    fn sample_transaction() -> Transaction {
+        let mut trx = Transaction::new_with_tx_data(TrxData {
+            version: Version::One,
+            nonce: 0,
+            amount: 100,
+            recipient: u256_2(),
+            prev_incoming_trxs_hash: None,
+            timestamp: Default::default(),
+            data: None,
+        });
+        trx.sender = Some(u256_1());
+        trx.hash().unwrap();
+        trx
+    }
+
+    #[tokio::test]
+    async fn test_save_and_load() {
+        let db_path = format!(
+            "/tmp/blockchain/rocksdb/{}-{}",
+            chrono::Local::now().to_rfc3339(),
+            &rand::random::<u32>()
+        );
+        {
+            let mut blockchain = Blockchain::new().with_storage(&db_path).unwrap();
+            let trx = sample_transaction();
+            blockchain.get_ledger_mut().add_transactions(trx).unwrap();
+            let account = AccountRow {
+                group: 0,
+                id_in_group: 0,
+                public_key: u256_1(),
+                witness_id: u256_2(),
+                witness_signature: Default::default(),
+                foreign_platform_keys: vec![],
+            };
+            blockchain.get_account_chain_mut().add(account).unwrap();
+            blockchain.save().await.unwrap();
+        }
+
+        let blockchain2 = Blockchain::new().with_storage(&db_path).unwrap();
+        assert!(blockchain2.get_ledger().contains_account(u256_1()));
+        assert!(blockchain2.get_account_chain().has(&u256_1()).unwrap());
     }
 }
