@@ -107,10 +107,11 @@ impl TrxChain {
     ) -> Result<Option<Vec<Transaction>>> {
         let chain = self.get_chain();
         let last_idx = if let Some(t) = until_trx {
-            let Some(idx) = chain.iter().position(|trx| trx == t) else {
-                bail!("provided transaction not found in chain");
-            };
-            idx
+            if let Some(idx) = chain.iter().position(|trx| trx == t) {
+                idx
+            } else {
+                chain.len()
+            }
         } else {
             chain.len()
         };
@@ -150,7 +151,8 @@ impl TrxChain {
         //     None => return 0,
         // };
         // self.chain[..last_outgoing_trx_idx + 1].iter()..map(|r| r.inner.amount).sum()
-        -self.get_chain()
+        -self
+            .get_chain()
             .iter()
             .map(|r| r.inner.amount)
             .sum::<i128>()
@@ -289,7 +291,10 @@ mod test {
         trx4.inner.amount = -20;
         trx_chain.push(trx4.clone()).unwrap();
 
-        let unverified = trx_chain.get_unverified_incoming_trxs(None).unwrap().unwrap();
+        let unverified = trx_chain
+            .get_unverified_incoming_trxs(None)
+            .unwrap()
+            .unwrap();
         assert_eq!(unverified.len(), 1);
         assert_eq!(unverified[0], trx4);
     }

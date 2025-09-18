@@ -66,7 +66,8 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
         let blockchain_json = fs::read_to_string(path).expect("can't read state");
         let state_blockchain: Blockchain = serde_json::from_str(&blockchain_json)
             .expect("bad state file, could not parse blockchain from state file");
-        blockchain = blockchain.add_blockchain(&state_blockchain);
+        // blockchain = blockchain.add_blockchain(&state_blockchain);
+        blockchain = state_blockchain
     }
 
     let blockchain = Arc::new(Mutex::new(blockchain));

@@ -95,7 +95,7 @@ impl Ledger {
         self.ledger.get(&identity).cloned()
     }
 
-    fn push_transaction(
+    pub fn push_transaction(
         &mut self,
         identity: super::PublicKey,
         trx: Transaction,

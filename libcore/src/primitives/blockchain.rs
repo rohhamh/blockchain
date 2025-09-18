@@ -53,7 +53,7 @@ impl Blockchain {
         }
         for id in blockchain.get_ledger().get_all_identities().unwrap() {
             for tx in blockchain.get_ledger().get_transactions(id).unwrap().chain {
-                let _ = self.ledger.add_transactions(tx);
+                let _ = self.ledger.push_transaction(tx.sender.unwrap(), tx);
             }
         }
         self

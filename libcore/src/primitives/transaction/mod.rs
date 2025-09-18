@@ -224,6 +224,37 @@ impl Transaction {
             }
         }
 
+        self.verify_unverified_incoming_trxs(sender_trx_chain)?;
+
+        let inner = crate::encode::serialize(&self.inner)?;
+        let verifying_key = match self.kind {
+            Kind::Payment | Kind::Fee => VerifyingKey::from_bytes(&self.sender.unwrap().into())?,
+            Kind::Reward => VerifyingKey::from_bytes(&sender_trx_chain.owner.into())?,
+        };
+        let signature: [u8; 64] = self.signature.unwrap().into();
+        verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
+
+        // FIXME: account chain might change by the time this verification happens,
+        // basically it should use the account_chain up to the time transaction was created
+        let valid = self
+            .verify_witness_signatures(witnesses.iter().collect())
+            .is_ok();
+        if !valid {
+            bail!("invalid witnesses signature");
+        }
+
+        if self.inner.amount > sender_trx_chain.get_balance() {
+            bail!("insufficient sender balance");
+        };
+
+        Ok(())
+    }
+
+    fn verify_unverified_incoming_trxs(&self, sender_trx_chain: &TrxChain) -> Result<()> {
+        // NOTE: this isn't well thought out or well tested, subject to change
+        if self.kind != Kind::Payment {
+            return Ok(())
+        }
         let unverified_trxs = match sender_trx_chain.get_unverified_incoming_trxs(Some(self)) {
             Ok(v) => v,
             Err(err) => bail!("error getting unverified trxs: {}", err),
@@ -258,28 +289,6 @@ impl Transaction {
                 }
             }
         }
-
-        let inner = crate::encode::serialize(&self.inner)?;
-        let verifying_key = match self.kind {
-            Kind::Payment | Kind::Fee => VerifyingKey::from_bytes(&self.sender.unwrap().into())?,
-            Kind::Reward => VerifyingKey::from_bytes(&sender_trx_chain.owner.into())?,
-        };
-        let signature: [u8; 64] = self.signature.unwrap().into();
-        verifying_key.verify_strict(inner.as_slice(), &signature.into())?;
-
-        // FIXME: account chain might change by the time this verification happens,
-        // basically it should use the account_chain up to the time transaction was created
-        let valid = self
-            .verify_witness_signatures(witnesses.iter().collect())
-            .is_ok();
-        if !valid {
-            bail!("invalid witnesses signature");
-        }
-
-        if self.inner.amount > sender_trx_chain.get_balance() {
-            bail!("insufficient sender balance");
-        };
-
         Ok(())
     }
 

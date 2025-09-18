@@ -28,11 +28,11 @@ pub struct AccountChain {
     accounts: Vec<AccountRow>,
 
     /// Index from public key to vector index
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     index_by_pubkey: HashMap<PublicKey, AccountChainIndex>,
 
     /// Mapping from group to a list of its members
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>>,
 
     #[serde(skip_serializing, skip_deserializing)]
