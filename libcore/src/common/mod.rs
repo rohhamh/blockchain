@@ -7,7 +7,7 @@ use rand::{rngs::StdRng, seq::IteratorRandom, SeedableRng};
 use rocksdb::MultiThreaded;
 use serde::{Deserializer, Serializer};
 
-use crate::primitives::{AccountChain, AccountRow};
+use crate::primitives::{AccountChain, AccountRow, PublicKey};
 
 pub type RocksDB = rocksdb::DBWithThreadMode<MultiThreaded>;
 
@@ -72,9 +72,14 @@ pub fn get_next_witnesses(
     seed: u64,
     witnesses: u32,
     mut range: Vec<u64>,
+    trx_sender: PublicKey,
 ) -> Result<Vec<AccountRow>> {
     let mut r = StdRng::seed_from_u64(seed);
 
+    if let Some(row) = chain.get_account_row(&trx_sender)? {
+        // TODO: do not unwrap?
+        range.remove(row.id_in_group.try_into().unwrap());
+    }
     let account_rows: Vec<AccountRow> = (0..witnesses)
         .map(|_| {
             let id = range.iter().choose(&mut r).unwrap().to_owned();

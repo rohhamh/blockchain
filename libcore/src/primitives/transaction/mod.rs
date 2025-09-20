@@ -197,7 +197,13 @@ impl Transaction {
 
         let seed = last_trx.hash.clone().unwrap().low_u64();
         let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-        let witnesses = get_next_witnesses(account_chain, seed, 1, range)?;
+        let witnesses = get_next_witnesses(
+            account_chain,
+            seed,
+            1,
+            range,
+            sender_trx_chain.owner,
+        )?;
         match self.kind {
             Kind::Payment => {
                 if sender_trx_chain.owner != self.sender.unwrap() {

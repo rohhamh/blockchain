@@ -90,6 +90,9 @@ impl Ledger {
                     trx
                 })
                 .collect();
+            if trxs.is_empty() {
+                return None
+            }
             return Some(TrxChain::new(identity, trxs));
         }
         self.ledger.get(&identity).cloned()
@@ -108,7 +111,9 @@ impl Ledger {
             db.put(&key, serialize(&trx)?)?;
             return Ok(());
         }
-        self.ledger.entry(identity).or_default().push(trx)
+        let entry = self.ledger.entry(identity).or_default();
+        entry.owner = identity;
+        entry.push(trx)
     }
 
     pub fn add_transactions(&mut self, mut trx: Transaction) -> anyhow::Result<()> {

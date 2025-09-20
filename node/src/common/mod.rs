@@ -84,17 +84,13 @@ pub fn get_account_chain_next_witnesses(
         .into_iter()
         .fold(0u64, |acc, subarray| acc ^ subarray);
 
-    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-    if let Some(row) = chain.get_account_row(&identity)? {
-        // TODO: do not unwrap?
-        range.remove(row.id_in_group.try_into().unwrap());
-    }
+    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
     if range.is_empty() {
         tracing::debug!("not enough peers in account_chain: {chain:?}");
         bail!("not enough peers to choose from")
     }
 
-    get_next_witnesses(chain, seed, witness_count_to_choose, range)
+    get_next_witnesses(chain, seed, witness_count_to_choose, range, identity)
 }
 
 pub fn get_trx_chain_next_witnesses<'a>(
@@ -110,12 +106,7 @@ pub fn get_trx_chain_next_witnesses<'a>(
         bail!("empty trx chain");
     };
 
-    let mut range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-    if let Some(row) = account_chain.get_account_row(&identity)? {
-        // TODO: do not unwrap?
-        range.remove(row.id_in_group.try_into().unwrap());
-    }
-
+    let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
     if range.is_empty() {
         tracing::debug!("not enough peers in account_chain: {account_chain:?}");
         bail!("not enough peers to choose from")
@@ -123,5 +114,5 @@ pub fn get_trx_chain_next_witnesses<'a>(
 
     let seed = last_trx.hash.clone().unwrap().low_u64();
 
-    get_next_witnesses(account_chain, seed, 1, range)
+    get_next_witnesses(account_chain, seed, 1, range, identity)
 }

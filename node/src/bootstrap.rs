@@ -14,7 +14,7 @@ use crate::{
     trx_pool::run_tx_pool,
     NodeContext,
 };
-use libcore::primitives::{Blockchain, MultiTransaction, Timestamp};
+use libcore::primitives::{Blockchain, MultiTransaction};
 
 impl NodeContext {
     fn setup_swarm(&mut self, listen_address: String, port: String) -> anyhow::Result<()> {

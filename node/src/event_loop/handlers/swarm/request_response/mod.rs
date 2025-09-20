@@ -293,9 +293,9 @@ pub async fn handle_request_response_event(
                         let blockchain = blockchain.lock().await;
                         let account_chain = blockchain.get_account_chain();
                         let identity: PublicKey = keypair.u256_pubkey();
-                        let peer_trx_chain = blockchain.get_ledger().get_transactions(identity);
+                        let our_trx_chain = blockchain.get_ledger().get_transactions(identity);
                         if let Err(e) =
-                            multi_transaction.verify(account_chain, peer_trx_chain.as_ref())
+                            multi_transaction.verify(account_chain, our_trx_chain.as_ref())
                         {
                             tracing::info!(
                             "peer {sender_pubkey} (as signer) gave faulty multi_transaction {multi_transaction:?} with error: {e}"

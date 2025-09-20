@@ -55,7 +55,13 @@ impl MultiTransaction {
 
         let seed = last_trx.hash.clone().unwrap().low_u64();
         let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-        let witnesses = get_next_witnesses(account_chain, seed, 1, range)?;
+        let witnesses = get_next_witnesses(
+            account_chain,
+            seed,
+            1,
+            range,
+            sender_trx_chain.owner,
+        )?;
         let witnesses_count = witnesses.len();
 
         let mut fee_transaction: Option<&Transaction> = None;
