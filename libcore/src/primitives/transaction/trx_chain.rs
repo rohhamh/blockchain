@@ -88,14 +88,22 @@ impl TrxChain {
         if let Some(db) = self.db.as_ref() {
             let prefix = self.db_trx_identity_prefix();
             let mut iter = db.prefix_iterator(&prefix);
-            let last = iter.next();
-            if let Some(Ok((_, v))) = last {
+            let mut last_trx: Option<Transaction> = None;
+            while let Some(Ok((_, v))) = iter.next() {
                 let trx: Transaction = bincode::deserialize(&v).expect("bad data in db");
-                return Some(trx);
+                if last_trx.is_none()
+                    || last_trx
+                        .clone()
+                        .is_some_and(|t| t.inner.timestamp < trx.inner.timestamp)
+                {
+                    last_trx = Some(trx);
+                }
             }
-            return None;
+            return last_trx;
         }
-        self.chain.last().cloned()
+        let mut sorted_chain = self.chain.clone();
+        sorted_chain.sort_by_key(|t| t.inner.timestamp.clone());
+        sorted_chain.last().cloned()
     }
 
     /// Iterates the chain from the end going back and returns received transactions which are not
@@ -166,7 +174,10 @@ mod test {
     use primitive_types::U256;
     use rocksdb::{DBWithThreadMode, MultiThreaded, Options, DB};
 
-    use crate::primitives::transaction::{TrxData, Version};
+    use crate::primitives::{
+        transaction::{TrxData, Version},
+        Timestamp,
+    };
 
     use super::{Transaction, TrxChain};
 
@@ -192,7 +203,7 @@ mod test {
         TrxChain::new(u256_1(), vec![])
     }
 
-    fn new_trx_chain_db() -> TrxChain {
+    fn new_trx_chain() -> TrxChain {
         TrxChain::new(u256_1(), vec![]).with_storage(Arc::new(db()))
     }
 
@@ -237,7 +248,7 @@ mod test {
 
     #[test]
     fn push_and_get_last_db() {
-        let mut trx_chain = new_trx_chain_db();
+        let mut trx_chain = new_trx_chain();
         let trx = sample_transaction();
         trx_chain.push(trx.clone()).unwrap();
         assert_eq!(trx_chain.get_last(), Some(trx));
@@ -259,7 +270,7 @@ mod test {
 
     #[test]
     fn get_chain_db() {
-        let mut trx_chain = new_trx_chain_db();
+        let mut trx_chain = new_trx_chain();
         let trx1 = sample_transaction();
         let mut trx2 = sample_transaction();
         trx2.inner.nonce = 1;
@@ -317,6 +328,29 @@ mod test {
 
     #[test]
     fn get_last_multiple() {
+        let mut trx_chain = new_trx_chain();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx2));
+    }
+
+    #[test]
+    fn get_last_multiple_unordered_timestamps() {
+        let mut trx_chain = new_trx_chain();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx2.inner.timestamp = Timestamp(trx1.inner.timestamp.0 - 100);
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx1));
+    }
+
+    #[test]
+    fn get_last_multiple_no_db() {
         let mut trx_chain = new_trx_chain_no_db();
         let trx1 = sample_transaction();
         let mut trx2 = sample_transaction();
@@ -324,5 +358,17 @@ mod test {
         trx_chain.push(trx1.clone()).unwrap();
         trx_chain.push(trx2.clone()).unwrap();
         assert_eq!(trx_chain.get_last(), Some(trx2));
+    }
+
+    #[test]
+    fn get_last_multiple_unordered_timestamps_no_db() {
+        let mut trx_chain = new_trx_chain_no_db();
+        let trx1 = sample_transaction();
+        let mut trx2 = sample_transaction();
+        trx2.inner.nonce = 1;
+        trx2.inner.timestamp = Timestamp(trx1.inner.timestamp.0 - 100);
+        trx_chain.push(trx1.clone()).unwrap();
+        trx_chain.push(trx2.clone()).unwrap();
+        assert_eq!(trx_chain.get_last(), Some(trx1));
     }
 }
