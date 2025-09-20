@@ -76,7 +76,7 @@ impl AccountRow {
 impl AccountChain {
     pub fn new(rows: Vec<AccountRow>) -> AccountChain {
         let mut chain = Self {
-            accounts: rows,
+            accounts: rows.clone(),
             db: None,
             index_by_pubkey: HashMap::new(),
             index_by_group: HashMap::new(),
@@ -93,10 +93,9 @@ impl AccountChain {
             .map(|(i, r)| (r.public_key, i as AccountChainIndex))
             .collect();
         let mut index_by_group: HashMap<GroupIndex, Vec<AccountChainIndex>> = HashMap::new();
-        self.accounts.iter_mut().enumerate().for_each(|(i, r)| {
+        self.accounts.iter().enumerate().for_each(|(i, r)| {
             let group = index_by_group.entry(r.group).or_default();
             group.push(i as AccountChainIndex);
-            r.id_in_group = (group.len() - 1).try_into().unwrap();
         });
         self.index_by_group = index_by_group;
     }
@@ -309,10 +308,11 @@ impl AccountChain {
     }
 
     pub fn accounts(&self) -> Vec<AccountRow> {
+        let mut accounts: Vec<AccountRow>;
         if let Some(db) = self.db.as_ref() {
             let prefix = Self::db_account_prefix();
             let iter = db.prefix_iterator(&prefix);
-            let rows: Vec<_> = iter
+            accounts = iter
                 .into_iter()
                 .take_while(|r| {
                     let (k, _) = r.clone().expect("error iterating over db_group_id prefix");
@@ -325,9 +325,11 @@ impl AccountChain {
                     account_row
                 })
                 .collect();
-            return rows;
+        } else {
+            accounts = self.accounts.clone();
         }
-        self.accounts.clone()
+        accounts.sort_by_key(|a| a.timestamp.clone());
+        accounts
     }
 
     pub fn accounts_mut(&mut self) -> &mut Vec<AccountRow> {
@@ -346,6 +348,8 @@ mod test {
     use rocksdb::MultiThreaded;
     use rocksdb::Options;
     use rocksdb::DB;
+
+    use crate::primitives::Timestamp;
 
     use super::AccountChain;
     use super::AccountRow;
@@ -576,9 +580,68 @@ mod test {
     }
 
     #[test]
+    fn accounts_unordered_no_db() {
+        let t = Timestamp::default();
+        let rows = vec![
+            AccountRow {
+                group: 0,
+                id_in_group: 1,
+                public_key: u256_2(),
+                witness_id: u256_2(),
+                witness_signature: U512::from(u256_2()),
+                foreign_platform_keys: vec![],
+                timestamp: t.clone(),
+            },
+            AccountRow {
+                group: 0,
+                id_in_group: 0,
+                public_key: u256_1(),
+                witness_id: u256_2(),
+                witness_signature: U512::from(u256_2()),
+                foreign_platform_keys: vec![],
+                timestamp: Timestamp(t.0 - 100),
+            },
+        ];
+        let chain = new_chain_no_db(rows.clone());
+        let accounts = chain.accounts();
+        assert_eq!(accounts.last().unwrap().clone(), rows[0]);
+    }
+
+    #[test]
     fn accounts() {
         let chain = new_chain(two_rows());
         let accounts = chain.accounts();
         assert_eq!(accounts.len(), 2);
+    }
+
+    #[test]
+    fn accounts_unordered() {
+        let t = Timestamp::default();
+        // rocksdb will order them by public_key, so the bigger one is put first. This makes it
+        // possible to test whether the account with the highest timestamp will be the last
+        // regardless of the order in rocksdb.
+        let rows = vec![
+            AccountRow {
+                group: 0,
+                id_in_group: 1,
+                public_key: u256_2(),
+                witness_id: u256_2(),
+                witness_signature: U512::from(u256_2()),
+                foreign_platform_keys: vec![],
+                timestamp: t.clone(),
+            },
+            AccountRow {
+                group: 0,
+                id_in_group: 0,
+                public_key: u256_1(),
+                witness_id: u256_2(),
+                witness_signature: U512::from(u256_2()),
+                foreign_platform_keys: vec![],
+                timestamp: Timestamp(t.0 - 100),
+            },
+        ];
+        let chain = new_chain(rows.clone());
+        let accounts = chain.accounts();
+        assert_eq!(accounts.last().unwrap().clone(), rows[0]);
     }
 }
