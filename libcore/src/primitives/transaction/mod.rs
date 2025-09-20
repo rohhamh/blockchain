@@ -168,6 +168,8 @@ impl Transaction {
     }
 
     // TODO: double check verification logic
+    // TODO: This must receive the chain up to the point the transaction has been made, because it
+    // affects whether the same next_witnesses will be chosen
     pub fn verify(
         &self,
         account_chain: &AccountChain,
@@ -238,6 +240,7 @@ impl Transaction {
         // basically it should use the account_chain up to the time transaction was created
         let valid = self
             .verify_witness_signatures(witnesses.iter().collect())
+            .map_err(|e| tracing::error!("error verifying witness signature: {e}"))
             .is_ok();
         if !valid {
             bail!("invalid witnesses signature");
@@ -253,7 +256,7 @@ impl Transaction {
     fn verify_unverified_incoming_trxs(&self, sender_trx_chain: &TrxChain) -> Result<()> {
         // NOTE: this isn't well thought out or well tested, subject to change
         if self.kind != Kind::Payment {
-            return Ok(())
+            return Ok(());
         }
         let unverified_trxs = match sender_trx_chain.get_unverified_incoming_trxs(Some(self)) {
             Ok(v) => v,
@@ -319,6 +322,7 @@ impl Transaction {
     }
 
     pub fn verify_witness_signatures(&self, witnesss: Vec<&AccountRow>) -> Result<()> {
+        tracing::trace!("at verify_witness_signatures");
         // TODO: check len according to the required len
         if self.witness_signatures.is_empty() {
             bail!("no witnesses have verified the transaction")
@@ -334,6 +338,7 @@ impl Transaction {
                 let signature = Signature::from_bytes(&signature_bytes);
                 w.verifying_key()
                     .verify_strict(&signed_data, &signature)
+                    .map_err(|e| tracing::debug!("bad signauture: witness: {w:?}, error: {e}"))
                     .is_ok()
             });
         if !ok {

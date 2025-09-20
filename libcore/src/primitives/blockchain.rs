@@ -165,6 +165,7 @@ mod test {
                 witness_id: u256_2(),
                 witness_signature: Default::default(),
                 foreign_platform_keys: vec![],
+                timestamp: Default::default(),
             };
             blockchain.get_account_chain_mut().add(account).unwrap();
             blockchain.save().await.unwrap();

@@ -265,6 +265,7 @@ pub async fn handle_request_response_event(
                             foreign_platform_keys: vec![],
                             witness_signature: witness_signature.as_slice().into(),
                             witness_id: witness_row.public_key,
+                            timestamp: Default::default(),
                         };
                         let add_result = add_self_account_row(swarm, net, blockchain, account_row);
                         if let Err(e) = add_result {

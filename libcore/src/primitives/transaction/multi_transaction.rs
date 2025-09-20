@@ -119,9 +119,20 @@ impl MultiTransaction {
         account_chain: &AccountChain,
         sender_trx_chain: Option<&TrxChain>,
     ) -> Result<()> {
-        self.verify_single_trx_with_fee_and_reward_before_sign(account_chain, sender_trx_chain)?;
+        let Some(first_trx) = self.trxs.first() else {
+            bail!("empty MultiTransaction received");
+        };
+        let mtrx_time = first_trx.inner.timestamp.clone();
+        let chain = AccountChain::new(
+            account_chain
+                .accounts()
+                .into_iter()
+                .take_while(|a| a.timestamp < mtrx_time)
+                .collect(),
+        );
+        self.verify_single_trx_with_fee_and_reward_before_sign(&chain, sender_trx_chain)?;
         for trx in self.trxs.iter() {
-            trx.verify(account_chain, sender_trx_chain)?
+            trx.verify(&chain, sender_trx_chain)?
         }
         Ok(())
     }

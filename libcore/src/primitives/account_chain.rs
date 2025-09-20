@@ -1,4 +1,4 @@
-use crate::rocksdb_make_key;
+use crate::{primitives::Timestamp, rocksdb_make_key};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -48,6 +48,8 @@ pub struct AccountRow {
     pub witness_id: PublicKey,
     pub witness_signature: U512,
     pub foreign_platform_keys: Vec<U512>,
+    // TODO: this isn't tested
+    pub timestamp: Timestamp,
 }
 
 impl AccountRow {
@@ -398,6 +400,7 @@ mod test {
                 witness_id: u256_2(),
                 witness_signature: U512::from(u256_2()),
                 foreign_platform_keys: vec![],
+                timestamp: Default::default(),
             },
             AccountRow {
                 group: 0,
@@ -406,6 +409,7 @@ mod test {
                 witness_id: u256_2(),
                 witness_signature: U512::from(u256_2()),
                 foreign_platform_keys: vec![],
+                timestamp: Default::default(),
             },
         ]
     }
@@ -491,6 +495,7 @@ mod test {
                 witness_id: u256_2(),
                 witness_signature: U512::from(u256_2()),
                 foreign_platform_keys: vec![],
+                timestamp: Default::default(),
             })
             .unwrap();
         let groups = chain.get_groups();
@@ -510,6 +515,7 @@ mod test {
                 witness_id: u256_2(),
                 witness_signature: U512::from(u256_2()),
                 foreign_platform_keys: vec![],
+                timestamp: Default::default(),
             })
             .unwrap();
         let groups = chain.get_groups();

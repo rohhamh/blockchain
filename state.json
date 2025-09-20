@@ -7,7 +7,8 @@
         "public_key": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
         "witness_id": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
         "witness_signature": "0x8ffc79f7af45c86c82e97828b593ff6a253e95e773be4a99382eeddf8a9c02d245c5c14f1e421f7b13bf89b7131e806ecc626c043c9bc3c9f525d99948804e01",
-        "foreign_platform_keys": []
+        "foreign_platform_keys": [],
+        "timestamp": 1758351777659832
       },
       {
         "group": 0,
@@ -15,7 +16,8 @@
         "public_key": "0x71bb8ce27621c6a3d222a6cde30b18581ce127597c0b7ba31e4a9f40d7075299",
         "witness_id": "0x3caa35989bc2eaa712d69f592c471018ab3a0575a2efc98c62c8b440d4a087cc",
         "witness_signature": "0x9dc2ee9a9c6f607d36a73e278f45a6b8daf5dff5f3a835925e68df28bb6bd3fe4f9839ea7088a42e090bbf06ad115787b1e7b74af8c924022ebd55e040bb2b01",
-        "foreign_platform_keys": []
+        "foreign_platform_keys": [],
+        "timestamp": 1758351777659833
       }
     ],
     "index_by_pubkey": {
