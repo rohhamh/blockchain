@@ -110,7 +110,9 @@ impl TrxChain {
     /// Note: This method isn't optimized
     pub fn get_prev(&self, trx: Transaction) -> Result<Option<Transaction>> {
         let chain = self.get_chain();
-        let curr_trx_idx = chain.iter().position(|t| t.hash == trx.hash);
+        let curr_trx_idx = chain
+            .iter()
+            .position(|t| t.hash.clone().unwrap() == trx.hash.clone().unwrap());
 
         if curr_trx_idx.is_none() {
             bail!("passed in transaction to get previous not found in the chain")

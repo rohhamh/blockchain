@@ -119,7 +119,7 @@ impl Transaction {
             panic!("didn't expect error to occurr when calling get_unverified_incoming_trxs")
         };
         let Some(unverified_trxs) = v else {
-            let prev = self_chain.get_prev(self.clone()).unwrap();
+            let prev = self_chain.get_last();
             if let Some(t) = prev {
                 self.inner.prev_trx = Some(PrevTrx(
                     *t.hash
@@ -265,12 +265,18 @@ impl Transaction {
 
     /// Verifies that the hash of the previous transaction is correctly set
     fn verify_prev_hash(&self, sender_chain: &TrxChain) -> Result<()> {
+
+        // NOTE: this isn't well thought out or well tested, subject to change
+        if self.kind != Kind::Payment {
+            return Ok(());
+        }
+
         let unverified_trxs = match sender_chain.get_unverified_incoming_trxs(Some(self)) {
             Ok(v) => v,
             Err(err) => bail!("error getting unverified trxs: {}", err),
         };
         if unverified_trxs.is_none() {
-            let prev_by_chain = sender_chain.get_prev(self.clone())?;
+            let prev_by_chain = sender_chain.get_last();
             if self.inner.prev_trx.is_none() {
                 ensure!(
                     prev_by_chain.is_none(),
@@ -295,10 +301,6 @@ impl Transaction {
         &self,
         unverified_trxs: Option<Vec<Transaction>>,
     ) -> Result<()> {
-        // NOTE: this isn't well thought out or well tested, subject to change
-        if self.kind != Kind::Payment {
-            return Ok(());
-        }
         match unverified_trxs {
             Some(v) => {
                 let Some(sender_prev_trx_hash) = self.inner.prev_trx.clone() else {
@@ -702,4 +704,223 @@ mod tests {
         let result = transaction.verify(&account_chain, Some(&trx_chain));
         assert!(result.is_ok(), "verification failed with error: {:?}", result.err());
     }
+
+    #[test]
+    fn test_witness_verify_before_sign_valid() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction
+            .sign_and_set_sender(&mut keypair.signing_key)
+            .unwrap();
+
+        let result = transaction.witness_verify_before_sign(Some(&trx_chain));
+        assert!(result.is_ok(), "witness verification failed with error: {:?}", result.err());
+    }
+    #[test]
+    fn test_verify_witness_signatures_valid() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+
+        let mut witness_keypair = create_test_keypair();
+        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_account = AccountRow {
+            public_key: witness_pub_key,
+            id_in_group: 0,
+            group: 0,
+            timestamp: Timestamp(0),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+
+        let result = transaction.verify_witness_signatures(vec![&witness_account]);
+        assert!(result.is_ok(), "witness signature verification failed with error: {:?}", result.err());
+    }
+
+    #[test]
+    fn test_verify_prev_hash_valid() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let mut outgoing_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        outgoing_trx.inner.amount = 50;
+        outgoing_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx, outgoing_trx.clone()]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.inner.prev_trx = Some(PrevTrx(outgoing_trx.hash.unwrap().into()));
+        transaction.hash().unwrap();
+        trx_chain.push(transaction.clone()).unwrap();
+
+        let result = transaction.verify_prev_hash(&trx_chain);
+        assert!(result.is_ok(), "prev hash verification failed with error: {:?}", result.err());
+    }
+
+    #[test]
+    fn test_verify_unverified_incoming_trxs_valid() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx.clone()]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let mut trxs = Transactions(vec![funding_trx]);
+        trxs.0.sort_by_key(|t| t.inner.timestamp.0);
+        let hash = trxs.hash();
+        transaction.inner.prev_trx = Some(PrevTrx(hash.as_slice().into()));
+
+        let result = transaction.verify_unverified_incoming_trxs(Some(trx_chain.get_chain()));
+        assert!(result.is_ok(), "unverified incoming trxs verification failed with error: {:?}", result.err());
+    }
+
+    #[test]
+    fn test_verify_invalid_signature() {
+        let mut keypair1 = create_test_keypair();
+        let mut keypair2 = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair1.signing_key.verifying_key().to_bytes().into();
+        let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.set_prev(&trx_chain);
+        transaction
+            .sign_and_set_sender(&mut keypair2.signing_key) // Sign with the wrong key
+            .unwrap();
+        transaction.hash().unwrap();
+
+        let mut witness_keypair = create_test_keypair();
+        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_account = AccountRow {
+            public_key: witness_pub_key,
+            id_in_group: 0,
+            group: 0,
+            timestamp: Timestamp(0),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+
+        let sender_account = AccountRow {
+            public_key: sender_pub_key,
+            id_in_group: 1,
+            group: 0,
+            timestamp: Timestamp(1),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+
+        let account_chain = AccountChain::new(vec![witness_account, sender_account]);
+        trx_chain.push(transaction.clone()).unwrap();
+
+        let result = transaction.verify(&account_chain, Some(&trx_chain));
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "invalid sender");
+    }
+
+    #[test]
+    fn test_verify_invalid_witness_signature() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.set_prev(&trx_chain);
+        transaction
+            .sign_and_set_sender(&mut keypair.signing_key)
+            .unwrap();
+        transaction.hash().unwrap();
+
+        let mut witness_keypair1 = create_test_keypair();
+        let mut witness_keypair2 = create_test_keypair();
+        let witness_pub_key = witness_keypair1.signing_key.verifying_key().to_bytes().into();
+        let witness_account = AccountRow {
+            public_key: witness_pub_key,
+            id_in_group: 0,
+            group: 0,
+            timestamp: Timestamp(0),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+        transaction.sign_as_witness(&mut witness_keypair2.signing_key).unwrap();
+
+        let sender_account = AccountRow {
+            public_key: sender_pub_key,
+            id_in_group: 1,
+            group: 0,
+            timestamp: Timestamp(1),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+
+        let account_chain = AccountChain::new(vec![witness_account, sender_account]);
+        trx_chain.push(transaction.clone()).unwrap();
+
+        let result = transaction.verify(&account_chain, Some(&trx_chain));
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "invalid witnesses signature");
+    }
+
+    #[test]
+    fn test_verify_prev_hash_invalid() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let mut outgoing_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        outgoing_trx.inner.amount = 50;
+        outgoing_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx, outgoing_trx.clone()]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.inner.prev_trx = Some(PrevTrx(U256::from(123).into())); // Invalid hash
+        transaction.hash().unwrap();
+        trx_chain.push(transaction.clone()).unwrap();
+
+        let result = transaction.verify_prev_hash(&trx_chain);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "bad previous transaction hash");
+    }
+
 }
