@@ -106,7 +106,26 @@ impl TrxChain {
         sorted_chain.last().cloned()
     }
 
-    /// Iterates the chain from the end going back and returns received transactions which are not
+    /// Gets the previous transaction of the one passed in, in the chain.
+    /// Note: This method isn't optimized
+    pub fn get_prev(&self, trx: Transaction) -> Result<Option<Transaction>> {
+        let chain = self.get_chain();
+        let curr_trx_idx = chain.iter().position(|t| t.hash == trx.hash);
+
+        if curr_trx_idx.is_none() {
+            bail!("passed in transaction to get previous not found in the chain")
+        }
+
+        let curr_trx_idx = curr_trx_idx.unwrap();
+
+        if curr_trx_idx == 0 {
+            Ok(None)
+        } else {
+            Ok(Some(chain[curr_trx_idx - 1].clone()))
+        }
+    }
+
+    /// Iterates the chain from the end going back and returns incoming transactions which are not
     /// followed by any outgoing transactions
     /// Returns error if provided transaction is not found in chain
     pub fn get_unverified_incoming_trxs(
@@ -213,7 +232,7 @@ mod test {
             nonce: 0,
             amount: 100,
             recipient: u256_2(),
-            prev_incoming_trxs_hash: None,
+            prev_trx: None,
             timestamp: Default::default(),
             data: None,
         });
@@ -304,6 +323,16 @@ mod test {
 
         let unverified = trx_chain
             .get_unverified_incoming_trxs(None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(unverified.len(), 1);
+        assert_eq!(unverified[0], trx4);
+
+        let trx5 = sample_transaction();
+        trx_chain.push(trx5.clone()).unwrap();
+
+        let unverified = trx_chain
+            .get_unverified_incoming_trxs(Some(&trx5))
             .unwrap()
             .unwrap();
         assert_eq!(unverified.len(), 1);

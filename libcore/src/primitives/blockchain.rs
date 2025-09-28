@@ -138,7 +138,7 @@ mod test {
             nonce: 0,
             amount: 100,
             recipient: u256_2(),
-            prev_incoming_trxs_hash: None,
+            prev_trx: None,
             timestamp: Default::default(),
             data: None,
         });

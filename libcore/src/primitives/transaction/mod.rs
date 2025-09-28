@@ -122,7 +122,7 @@ impl Transaction {
         let mut trxs = Transactions(unverified_trxs);
         trxs.0.sort_by_key(|t| t.inner.timestamp.0);
         let hash = trxs.hash();
-        self.inner.prev_incoming_trxs_hash = Some(PrevIncomingTrxHashes(hash.as_slice().into()));
+        self.inner.prev_trx = Some(PrevTrx(hash.as_slice().into()));
     }
 
     pub fn sign_inner(&self, key: &mut SigningKey) -> Result<[u8; 64]> {
@@ -197,13 +197,7 @@ impl Transaction {
 
         let seed = last_trx.hash.clone().unwrap().low_u64();
         let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
-        let witnesses = get_next_witnesses(
-            account_chain,
-            seed,
-            1,
-            range,
-            sender_trx_chain.owner,
-        )?;
+        let witnesses = get_next_witnesses(account_chain, seed, 1, range, sender_trx_chain.owner)?;
         match self.kind {
             Kind::Payment => {
                 if sender_trx_chain.owner != self.sender.unwrap() {
@@ -232,7 +226,7 @@ impl Transaction {
             }
         }
 
-        self.verify_unverified_incoming_trxs(sender_trx_chain)?;
+        self.verify_prev_hash(sender_trx_chain)?;
 
         let inner = crate::encode::serialize(&self.inner)?;
         let verifying_key = match self.kind {
@@ -259,18 +253,44 @@ impl Transaction {
         Ok(())
     }
 
-    fn verify_unverified_incoming_trxs(&self, sender_trx_chain: &TrxChain) -> Result<()> {
+    /// Verifies that the hash of the previous transaction is correctly set
+    fn verify_prev_hash(&self, sender_chain: &TrxChain) -> Result<()> {
+        let unverified_trxs = match sender_chain.get_unverified_incoming_trxs(Some(self)) {
+            Ok(v) => v,
+            Err(err) => bail!("error getting unverified trxs: {}", err),
+        };
+        if unverified_trxs.is_none() {
+            let prev_by_chain = sender_chain.get_prev(self.clone())?;
+            if self.inner.prev_trx.is_none() {
+                ensure!(
+                    prev_by_chain.is_none(),
+                    "expected previous transaction hash, but it's empty"
+                );
+            }
+            let prev = self.inner.prev_trx.clone().unwrap();
+            let prev_by_chain_hash = prev_by_chain.unwrap().hash.unwrap();
+            ensure!(
+                prev.0 == prev_by_chain_hash.0,
+                "bad previous transaction hash"
+            );
+        } else {
+            return self.verify_unverified_incoming_trxs(unverified_trxs);
+        }
+
+        Ok(())
+    }
+
+    fn verify_unverified_incoming_trxs(
+        &self,
+        unverified_trxs: Option<Vec<Transaction>>,
+    ) -> Result<()> {
         // NOTE: this isn't well thought out or well tested, subject to change
         if self.kind != Kind::Payment {
             return Ok(());
         }
-        let unverified_trxs = match sender_trx_chain.get_unverified_incoming_trxs(Some(self)) {
-            Ok(v) => v,
-            Err(err) => bail!("error getting unverified trxs: {}", err),
-        };
         match unverified_trxs {
             Some(v) => {
-                let Some(sender_prev_trx_hash) = self.inner.prev_incoming_trxs_hash.clone() else {
+                let Some(sender_prev_trx_hash) = self.inner.prev_trx.clone() else {
                     bail!("sender must hash prev incoming trxs")
                 };
 
@@ -291,7 +311,7 @@ impl Transaction {
                 );
             }
             None => {
-                if self.inner.prev_incoming_trxs_hash.is_some() {
+                if self.inner.prev_trx.is_some() {
                     bail!(
                         "no incoming trxs exist on chain but the sender has provided hash for them"
                     )

@@ -18,7 +18,7 @@ pub struct Timestamp(pub u128);
 
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 #[serde(transparent)]
-pub struct PrevIncomingTrxHashes(pub U256);
+pub struct PrevTrx(pub U256);
 
 /// TrxData is the part of the transaction that is hashed and signed
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
@@ -35,9 +35,10 @@ pub struct TrxData {
     /// U256 public key of recipient
     pub recipient: PublicKey,
 
-    /// The hash of incoming transactions between the current outgoing one the previous outgoing one
-    /// sorted by timestamp
-    pub prev_incoming_trxs_hash: Option<PrevIncomingTrxHashes>,
+    /// The hash of the previous transaction. In case of there being incoming transactions,
+    /// this will be the hash of all the incoming transactions between the current outgoing one and
+    /// the previous outgoing one sorted by timestamp
+    pub prev_trx: Option<PrevTrx>,
 
     /// Time of creation
     pub timestamp: Timestamp,
@@ -64,7 +65,7 @@ impl TrxData {
         amount: i128,
         recipient: U256,
         timestamp: Timestamp,
-        prev_outgoing_trxs_hash: Option<PrevIncomingTrxHashes>,
+        prev_trx: Option<PrevTrx>,
         data: Option<Vec<u8>>,
     ) -> Self {
         TrxData {
@@ -72,7 +73,7 @@ impl TrxData {
             nonce,
             amount,
             recipient,
-            prev_incoming_trxs_hash: prev_outgoing_trxs_hash,
+            prev_trx,
             timestamp,
             data,
         }
