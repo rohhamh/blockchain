@@ -1,9 +1,9 @@
-mod get_account_table;
+mod balance;
+mod get_account_chain;
 mod get_blockchain;
-mod make_transaction;
+mod transaction;
 
 use libcore::primitives::blockchain::Blockchain;
-use make_transaction::make_transaction;
 
 use std::sync::Arc;
 
@@ -29,9 +29,11 @@ pub async fn start(
 ) {
     let app = Router::new()
         .route("/", get(root))
-        .route("/transaction", post(make_transaction))
+        .route("/transaction", post(transaction::make_transaction))
+        .route("/list-transactions", get(transaction::list_transactions))
         .route("/blockchain", get(get_blockchain::get_blockchain))
-        .route("/account-table", get(get_account_table::get_account_table))
+        .route("/account-chain", get(get_account_chain::get_account_chain))
+        .route("/balance", get(balance::get_balance))
         .layer(
             trace::TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(tracing::Level::INFO))

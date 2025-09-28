@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use bs58;
+use libcore::primitives::{Kind, PublicKey};
 use libp2p::futures::channel::oneshot;
 use serde::Deserialize;
 
 use axum::{
-    extract::State,
+    extract::{Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -43,9 +44,35 @@ pub async fn make_transaction(
     }
 }
 
+pub async fn list_transactions(
+    State(state): State<Arc<AppState>>,
+    Query(payload): Query<ListTransactions>,
+) -> Response {
+    let bc = state.blockchain.lock().await;
+    let mut trxs = bc.get_ledger().get_transactions(payload.identity);
+    if let Some(kind) = payload.kind {
+        trxs = trxs.map(|mut trxs| {
+            trxs.chain = trxs
+                .chain
+                .iter()
+                .filter(|i| i.kind == kind)
+                .cloned()
+                .collect();
+            trxs
+        })
+    }
+    Json(trxs).into_response()
+}
+
 #[derive(Deserialize)]
 pub struct MakeTransaction {
     recipient: String,
     amount: i128,
     data: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ListTransactions {
+    identity: PublicKey,
+    kind: Option<Kind>,
 }
