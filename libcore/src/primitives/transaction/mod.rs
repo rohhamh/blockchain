@@ -276,6 +276,7 @@ impl Transaction {
                     prev_by_chain.is_none(),
                     "expected previous transaction hash, but it's empty"
                 );
+                return Ok(())
             }
             let prev = self.inner.prev_trx.clone().unwrap();
             let prev_by_chain_hash = prev_by_chain.unwrap().hash.unwrap();
@@ -457,5 +458,248 @@ impl Transaction {
                 Ok(reward)
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crypto::keypair::{generate_keypair, Keypair};
+    use primitive_types::U256;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn create_test_trx_data() -> TrxData {
+        TrxData {
+            version: Version::One,
+            nonce: 1,
+            amount: 100,
+            recipient: U256::from(123),
+            timestamp: Timestamp(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_micros(),
+            ),
+            prev_trx: None,
+            data: vec![1, 2, 3].into(),
+        }
+    }
+
+    fn create_test_keypair() -> Keypair {
+        generate_keypair()
+    }
+
+    #[test]
+    fn test_new_transaction() {
+        let trx_data = create_test_trx_data();
+        let transaction = Transaction::new(
+            trx_data.clone(),
+            None,
+            None,
+            None,
+            vec![],
+            "default".to_string(),
+            Kind::Payment,
+        );
+        assert_eq!(transaction.inner, trx_data);
+        assert_eq!(transaction.kind, Kind::Payment);
+    }
+
+    #[test]
+    fn test_new_with_tx_data() {
+        let trx_data = create_test_trx_data();
+        let transaction = Transaction::new_with_tx_data(trx_data.clone());
+        assert_eq!(transaction.inner, trx_data);
+        assert_eq!(transaction.kind, Kind::Payment);
+    }
+
+    #[test]
+    fn test_sign_inner() {
+        let trx_data = create_test_trx_data();
+        let transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        let signature = transaction.sign_inner(&mut keypair.signing_key).unwrap();
+        let verifying_key = keypair.signing_key.verifying_key();
+        let inner_bytes = crate::encode::serialize(&transaction.inner).unwrap();
+        assert!(verifying_key
+            .verify_strict(&inner_bytes, &signature.into())
+            .is_ok());
+    }
+
+    #[test]
+    fn test_sign_as_witness() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        let signature = transaction
+            .sign_as_witness(&mut keypair.signing_key)
+            .unwrap();
+        assert_eq!(transaction.witness_signatures.len(), 1);
+        assert_eq!(transaction.witness_signatures[0], signature.into());
+    }
+
+    #[test]
+    fn test_sign_as_sender() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        let signature = transaction
+            .sign_as_sender(&mut keypair.signing_key)
+            .unwrap();
+        assert_eq!(transaction.signature, Some(signature.into()));
+    }
+
+    #[test]
+    fn test_sign_and_set_sender() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        let signature = transaction
+            .sign_and_set_sender(&mut keypair.signing_key)
+            .unwrap();
+        assert_eq!(transaction.signature, Some(signature.into()));
+        assert_eq!(
+            transaction.sender,
+            Some(keypair.signing_key.verifying_key().to_bytes().into())
+        );
+    }
+
+    #[test]
+    fn test_add_witness_signature() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let signature = U512::from(12345);
+        transaction.add_witness_signature(signature);
+        assert_eq!(transaction.witness_signatures.len(), 1);
+        assert_eq!(transaction.witness_signatures[0], signature);
+    }
+
+    #[test]
+    fn test_hash() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let hash = transaction.hash().unwrap();
+        assert_eq!(transaction.hash, Some(hash));
+    }
+
+    #[test]
+    fn test_into_multi_transaction() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.hash().unwrap();
+        let multi_transaction = transaction.into_multi_transaction();
+        assert_eq!(multi_transaction.trxs.len(), 1);
+    }
+
+    #[test]
+    fn test_get_fee_trx() {
+        let trx_data = create_test_trx_data();
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        transaction.sender = Some(keypair.signing_key.verifying_key().to_bytes().into());
+        let fee_trx = transaction.get_fee_trx(&mut keypair).unwrap();
+        assert_eq!(fee_trx.kind, Kind::Fee);
+        assert_eq!(fee_trx.inner.amount, 1);
+        assert_eq!(fee_trx.inner.recipient, U256::zero());
+
+        let inner_bytes = crate::encode::serialize(&fee_trx.inner).unwrap();
+        let verifying_key = keypair.signing_key.verifying_key();
+        let signature_bytes: [u8; 64] = fee_trx.signature.unwrap().into();
+        let signature = Signature::from_bytes(&signature_bytes);
+        assert!(verifying_key.verify_strict(&inner_bytes, &signature).is_ok());
+    }
+
+    #[test]
+    fn test_get_reward_trxs() {
+        let trx_data = create_test_trx_data();
+        let transaction = Transaction::new_with_tx_data(trx_data);
+        let mut keypair = create_test_keypair();
+        let witness_keypair = create_test_keypair();
+        let witness_addrs = vec![witness_keypair.signing_key.verifying_key().to_bytes().into()];
+        let reward_trxs = transaction
+            .get_reward_trxs(&witness_addrs, &mut keypair)
+            .unwrap();
+        assert_eq!(reward_trxs.len(), 1);
+        let reward_trx = &reward_trxs[0];
+        assert_eq!(reward_trx.kind, Kind::Reward);
+        assert_eq!(reward_trx.inner.amount, 1);
+        assert_eq!(reward_trx.inner.recipient, witness_addrs[0]);
+
+        let inner_bytes = crate::encode::serialize(&reward_trx.inner).unwrap();
+        let verifying_key = keypair.signing_key.verifying_key();
+        let signature_bytes: [u8; 64] = reward_trx.signature.unwrap().into();
+        let signature = Signature::from_bytes(&signature_bytes);
+        assert!(verifying_key.verify_strict(&inner_bytes, &signature).is_ok());
+    }
+
+    #[test]
+    fn test_transactions_hash() {
+        let trx_data1 = create_test_trx_data();
+        let mut trx1 = Transaction::new_with_tx_data(trx_data1);
+        trx1.hash().unwrap();
+
+        let mut trx_data2 = create_test_trx_data();
+        trx_data2.nonce = 2;
+        let mut trx2 = Transaction::new_with_tx_data(trx_data2);
+        trx2.hash().unwrap();
+
+        let transactions = Transactions(vec![trx1.clone(), trx2.clone()]);
+        let hash = transactions.hash();
+
+        let mut state = Sha3_256::new();
+        state.update(trx1.hash.unwrap());
+        state.update(trx2.hash.unwrap());
+        let expected_hash = state.finalize();
+
+        assert_eq!(hash, expected_hash.to_vec());
+    }
+
+    #[test]
+    fn test_verify_valid_transaction() {
+        let mut keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.set_prev(&trx_chain);
+        transaction
+            .sign_and_set_sender(&mut keypair.signing_key)
+            .unwrap();
+        transaction.hash().unwrap();
+
+        let mut witness_keypair = create_test_keypair();
+        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_account = AccountRow {
+            public_key: witness_pub_key,
+            id_in_group: 0,
+            group: 0,
+            timestamp: Timestamp(0),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+
+        let sender_account = AccountRow {
+            public_key: sender_pub_key,
+            id_in_group: 1,
+            group: 0,
+            timestamp: Timestamp(1),
+            foreign_platform_keys: vec![],
+            witness_id: Default::default(),
+            witness_signature: Default::default(),
+        };
+
+        let account_chain = AccountChain::new(vec![witness_account, sender_account]);
+        trx_chain.push(transaction.clone()).unwrap();
+
+        let result = transaction.verify(&account_chain, Some(&trx_chain));
+        assert!(result.is_ok(), "verification failed with error: {:?}", result.err());
     }
 }
