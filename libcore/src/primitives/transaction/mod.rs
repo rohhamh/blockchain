@@ -727,7 +727,6 @@ mod tests {
     }
     #[test]
     fn test_verify_witness_signatures_valid() {
-        let mut keypair = create_test_keypair();
         let trx_data = create_test_trx_data();
         let mut transaction = Transaction::new_with_tx_data(trx_data);
 
@@ -750,7 +749,7 @@ mod tests {
 
     #[test]
     fn test_verify_prev_hash_valid() {
-        let mut keypair = create_test_keypair();
+        let keypair = create_test_keypair();
         let trx_data = create_test_trx_data();
 
         let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
@@ -775,7 +774,7 @@ mod tests {
 
     #[test]
     fn test_verify_unverified_incoming_trxs_valid() {
-        let mut keypair = create_test_keypair();
+        let keypair = create_test_keypair();
         let trx_data = create_test_trx_data();
 
         let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
@@ -797,7 +796,7 @@ mod tests {
 
     #[test]
     fn test_verify_invalid_signature() {
-        let mut keypair1 = create_test_keypair();
+        let keypair1 = create_test_keypair();
         let mut keypair2 = create_test_keypair();
         let trx_data = create_test_trx_data();
 
@@ -865,7 +864,7 @@ mod tests {
             .unwrap();
         transaction.hash().unwrap();
 
-        let mut witness_keypair1 = create_test_keypair();
+        let witness_keypair1 = create_test_keypair();
         let mut witness_keypair2 = create_test_keypair();
         let witness_pub_key = witness_keypair1.signing_key.verifying_key().to_bytes().into();
         let witness_account = AccountRow {
@@ -899,7 +898,7 @@ mod tests {
 
     #[test]
     fn test_verify_prev_hash_invalid() {
-        let mut keypair = create_test_keypair();
+        let keypair = create_test_keypair();
         let trx_data = create_test_trx_data();
 
         let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
@@ -914,13 +913,33 @@ mod tests {
         let mut trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx, outgoing_trx.clone()]);
 
         let mut transaction = Transaction::new_with_tx_data(trx_data);
-        transaction.inner.prev_trx = Some(PrevTrx(U256::from(123).into())); // Invalid hash
+        transaction.inner.prev_trx = Some(PrevTrx(U256::from(123))); // Invalid hash
         transaction.hash().unwrap();
         trx_chain.push(transaction.clone()).unwrap();
 
         let result = transaction.verify_prev_hash(&trx_chain);
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().to_string(), "bad previous transaction hash");
+    }
+
+    #[test]
+    fn test_verify_unverified_incoming_trxs_invalid() {
+        let keypair = create_test_keypair();
+        let trx_data = create_test_trx_data();
+
+        let mut funding_trx = Transaction::new_with_tx_data(create_test_trx_data());
+        funding_trx.inner.amount = -200;
+        funding_trx.hash().unwrap();
+
+        let sender_pub_key = keypair.signing_key.verifying_key().to_bytes().into();
+        let trx_chain = TrxChain::new(sender_pub_key, vec![funding_trx.clone()]);
+
+        let mut transaction = Transaction::new_with_tx_data(trx_data);
+        transaction.inner.prev_trx = Some(PrevTrx(U256::from(123))); // Invalid hash
+
+        let result = transaction.verify_unverified_incoming_trxs(Some(trx_chain.get_chain()));
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "bad prev incoming trxs hash");
     }
 
 }
