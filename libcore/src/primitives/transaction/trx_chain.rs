@@ -335,8 +335,17 @@ mod test {
             .get_unverified_incoming_trxs(Some(&trx5))
             .unwrap()
             .unwrap();
+
         assert_eq!(unverified.len(), 1);
         assert_eq!(unverified[0], trx4);
+
+        let unverified = trx_chain
+            .get_unverified_incoming_trxs(Some(&trx3))
+            .unwrap()
+            .unwrap();
+        assert_eq!(unverified.len(), 2);
+        assert_eq!(unverified[0], trx2);
+        assert_eq!(unverified[1], trx1);
     }
 
     #[test]

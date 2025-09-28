@@ -111,13 +111,23 @@ impl Transaction {
 
     // TODO: test it
     // TODO: update the chain with the sorted values?
-    /// Updates self.inner.prev_incoming_trxs_hash by hashing together all the hashes of transactions
-    /// received between this and the last outgoing one
-    pub fn update_inner_prev_incoming_hashes(&mut self, self_chain: &TrxChain) {
+    /// Updates self.inner.prev_trx by hashing together all the hashes of transactions
+    /// received between this and the last outgoing one, or just the last outgoing one
+    /// depending on whether there are incoming transactions before this one
+    pub fn set_prev(&mut self, self_chain: &TrxChain) {
         let Ok(v) = self_chain.get_unverified_incoming_trxs(None) else {
             panic!("didn't expect error to occurr when calling get_unverified_incoming_trxs")
         };
-        let Some(unverified_trxs) = v else { return };
+        let Some(unverified_trxs) = v else {
+            let prev = self_chain.get_prev(self.clone()).unwrap();
+            if let Some(t) = prev {
+                self.inner.prev_trx = Some(PrevTrx(
+                    *t.hash
+                        .expect("expected previous transaction to contain hash"),
+                ));
+            }
+            return;
+        };
 
         let mut trxs = Transactions(unverified_trxs);
         trxs.0.sort_by_key(|t| t.inner.timestamp.0);
