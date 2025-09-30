@@ -132,6 +132,7 @@ pub fn get_trx_chain_next_witnesses<'a>(
     trx_chain: &'a TrxChain,
     identity: PublicKey,
 ) -> Result<Vec<AccountRow>> {
+    tracing::debug!("getting next witnesses according to {}'s chain", trx_chain.owner);
     let accounts = account_chain.accounts();
     let Some(last_account) = accounts.last() else {
         bail!("empty account chain");

@@ -123,11 +123,11 @@ impl<'a> EventLoop<'a> {
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(5));
         tokio::pin!(sleep);
         tracing::info!("waiting for peers to be found");
-        let mut added_peers = false;
         loop {
             select! {
                 _ = &mut sleep => {
-                    if added_peers {
+                    let found_peers = !self.swarm.connected_peers().collect::<Vec<_>>().is_empty();
+                    if !found_peers {
                         tracing::info!("peers have been added, waiting for connection establishment");
                         sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
                         continue;
@@ -137,10 +137,9 @@ impl<'a> EventLoop<'a> {
                 }
                 event = self.swarm.select_next_some() => {
                     if let SwarmEvent::ConnectionEstablished {..} = &event {
-                        added_peers = false;
                         tracing::debug!("connection established to added peer")
                     }
-                    self.handle_discovered_events(event, &mut added_peers)
+                    self.handle_discovered_events(event)
                 },
             }
         }
@@ -149,7 +148,6 @@ impl<'a> EventLoop<'a> {
     fn handle_discovered_events(
         &mut self,
         event: SwarmEvent<BehaviourEvent>,
-        added_peers: &mut bool,
     ) {
         if let SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns_event)) = event {
             match mdns_event {
@@ -160,7 +158,6 @@ impl<'a> EventLoop<'a> {
                             .behaviour_mut()
                             .gossipsub
                             .add_explicit_peer(&peer_id);
-                        *added_peers = true;
                     }
                 }
                 mdns::Event::Expired(list) => {

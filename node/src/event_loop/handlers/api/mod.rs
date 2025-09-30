@@ -70,7 +70,7 @@ pub async fn handle_command(
                 witnesses.iter().for_each(|witness: &AccountRow| {
                     tracing::debug!(
                         "peer {} was chosen as witness for this transaction",
-                        witness.as_libp2p_peer_id()
+                        serde_json::to_string(&witness.public_key).unwrap()
                     );
                     let id = swarm.behaviour_mut().request_response.send_request(
                         &witness.as_libp2p_peer_id(),
