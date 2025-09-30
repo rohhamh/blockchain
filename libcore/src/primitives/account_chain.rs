@@ -728,4 +728,26 @@ mod test {
         row.sign_as_witness(witness_keypair.signing_key);
         assert!(row.verify_witness_signature().is_ok());
     }
+
+    #[test]
+    fn new_row() {
+        let mut chain = new_chain_no_db(two_rows());
+        let row = chain.new_row(u256_3());
+        assert!(row.is_ok());
+        let row = row.unwrap();
+        assert!(row.is_some());
+        let row = row.unwrap();
+        assert_eq!(row.public_key, u256_3());
+        assert_eq!(row.group, 0);
+        assert_eq!(row.id_in_group, 2);
+    }
+
+    #[test]
+    fn new_row_existing() {
+        let mut chain = new_chain_no_db(two_rows());
+        let row = chain.new_row(u256_1());
+        assert!(row.is_ok());
+        let row = row.unwrap();
+        assert!(row.is_none());
+    }
 }
