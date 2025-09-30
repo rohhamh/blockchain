@@ -127,7 +127,7 @@ impl<'a> EventLoop<'a> {
         loop {
             select! {
                 _ = &mut sleep => {
-                    if added_peers {
+                    if added_peers && self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
                         tracing::info!("peers have been added, waiting for connection establishment");
                         sleep.as_mut().reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
                         continue;

@@ -95,7 +95,9 @@ impl Ledger {
                 } else {
                     tx.sender.unwrap()
                 };
-                self.push_transaction(subject_of_trx, tx)?;
+                if let Err(err) = self.push_transaction(subject_of_trx, tx) {
+                    tracing::warn!("error adding transaction from another ledger: {err}")
+                }
             }
         }
         Ok(())

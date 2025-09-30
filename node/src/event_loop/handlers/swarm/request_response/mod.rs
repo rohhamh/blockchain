@@ -216,6 +216,9 @@ pub async fn handle_request_response_event(
                                 })
                                 .collect();
                             if let Err(err) = results {
+                                tracing::debug!(
+                                    "transaction verification failed for multi transaction: {err}"
+                                );
                                 let _ = swarm.behaviour_mut().request_response.send_response(
                                     channel,
                                     PeerToPeerMessage {
@@ -233,6 +236,9 @@ pub async fn handle_request_response_event(
                                     sender_chain.as_ref(),
                                 )
                             {
+                                tracing::debug!(
+                                    "multi transaction verification failed for multi transaction: {e}"
+                                );
                                 let _ = swarm.behaviour_mut().request_response.send_response(
                                     channel,
                                     PeerToPeerMessage {

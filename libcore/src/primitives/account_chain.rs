@@ -1,7 +1,6 @@
 use crate::{primitives::Timestamp, rocksdb_make_key};
 use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
+    collections::{HashMap, HashSet}, fmt::Display, sync::Arc
 };
 
 use anyhow::{bail, Result};
@@ -110,6 +109,12 @@ impl AccountRow {
         Ok(self
             .witness_verifying_key()
             .verify_strict(&self.tbs(), &signature)?)
+    }
+}
+
+impl Display for AccountRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&serde_json::to_string(self).unwrap())
     }
 }
 
@@ -224,11 +229,11 @@ impl AccountChain {
         if self.db.is_some() {
             return self.add_db(account);
         }
-        let len = self.accounts.len();
-        self.index_by_pubkey
-            .insert(account.public_key, len as AccountChainIndex);
         self.accounts.push(account.clone());
-        let group_id = if len == 0 { 0 } else { len - 1 };
+        let idx = self.accounts.len() - 1;
+        self.index_by_pubkey
+            .insert(account.public_key, idx as AccountChainIndex);
+        let group_id = idx;
         let group = self.index_by_group.entry(account.group).or_default();
         group.push(group_id as GroupIndex);
         Ok(())
@@ -312,6 +317,7 @@ impl AccountChain {
         }
 
         let next_group_index: u64;
+        tracing::trace!("keys: {:?}", self.index_by_group.keys());
         if let Some(last_group) = self.index_by_group.keys().max() {
             let last_group = *last_group;
             // TODO: Add actual check for whether the group is full
@@ -331,6 +337,16 @@ impl AccountChain {
         } else {
             0
         };
+        tracing::debug!(
+            "next_group_index: {}, next_id_in_next_group: {} among {:?}",
+            next_group_index,
+            next_id_in_next_group,
+            group,
+        );
+        dbg!(format!(
+            "next_group_index: {}, next_id_in_next_group: {} among {:?}",
+            next_group_index, next_id_in_next_group, group,
+        ));
         (next_group_index, next_id_in_next_group)
     }
 
@@ -397,7 +413,9 @@ impl AccountChain {
 
     pub fn add_from_chain(&mut self, chain: AccountChain) -> Result<()> {
         for account in chain.accounts {
-            self.add(account)?;
+            if let Err(err) = self.add(account) {
+                tracing::warn!("error adding account from another chain: {err}")
+            }
         }
         Ok(())
     }
@@ -517,9 +535,32 @@ mod test {
     #[test]
     fn add_no_db() {
         let mut chain = new_chain_no_db(vec![]);
-        chain.add(two_rows()[0].clone()).unwrap();
-        let row = chain.get_account_row(&u256_1());
-        assert!(row.is_ok_and(|r| r.is_some()));
+        let row = two_rows()[0].clone();
+        chain.add(row.clone()).unwrap();
+        let Ok(Some(returned_row)) = chain.get_account_row(&u256_1()) else {
+            panic!("couldn't get row")
+        };
+        assert_eq!(returned_row, row);
+
+        assert!(chain.index_by_pubkey.get(&row.public_key).is_some_and(|r| *r == 0));
+        assert!(chain.index_by_group.get(&row.group).is_some_and(|r| *r == vec![0]));
+
+        let row2 = two_rows()[1].clone();
+        chain.add(row2.clone()).unwrap();
+        let Ok(Some(returned_row2)) = chain.get_account_row(&u256_2()) else {
+            panic!("couldn't get row2")
+        };
+        assert_eq!(returned_row2, row2);
+
+        let Some(row2_idx_by_pubkey) = chain.index_by_pubkey.get(&row2.public_key) else {
+            panic!("couldn't retreive row by public key")
+        };
+        assert!(*row2_idx_by_pubkey == 1);
+
+        let Some(row2_group_by_pubkey) = chain.index_by_group.get(&row2.group) else {
+            panic!("couldn't retreive row by public key")
+        };
+        assert!(*row2_group_by_pubkey == vec![0, 1]);
     }
 
     #[test]
