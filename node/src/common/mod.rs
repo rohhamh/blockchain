@@ -137,6 +137,8 @@ pub fn get_trx_chain_next_witnesses<'a>(
     let Some(last_account) = accounts.last() else {
         bail!("empty account chain");
     };
+
+    // TODO: should we consider for received transactions?
     let Some(last_trx) = trx_chain.get_last() else {
         bail!("empty trx chain");
     };
