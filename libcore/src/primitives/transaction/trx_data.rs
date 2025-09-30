@@ -15,6 +15,11 @@ pub enum Version {
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 #[serde(transparent)]
 pub struct Timestamp(pub u128);
+impl Timestamp {
+    pub fn now() -> Timestamp {
+        Default::default()
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, HashTrait, Ord, PartialOrd, Eq, PartialEq)]
 #[serde(transparent)]

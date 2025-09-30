@@ -11,7 +11,7 @@ use tokio::sync::{mpsc::Sender, Mutex};
 
 use crate::{
     api::{Command, Data},
-    common::get_trx_chain_next_witnesses,
+    common::{add_self_to_account_chain, get_trx_chain_next_witnesses},
     network::p2p::Swarm,
 };
 
@@ -35,6 +35,17 @@ pub async fn handle_command(
                 let bc = blockchain.lock().await;
                 let pubkey = keypair.signing_key.verifying_key().as_bytes().into();
                 let ledger = bc.get_ledger();
+                let account_chain = bc.get_account_chain();
+
+                if !account_chain.has(&pubkey)? {
+                    add_self_to_account_chain(swarm, bc).map_err(|e| {
+                        anyhow::format_err!(
+                            "error trying to add this account to the blockchain: {e}"
+                        )
+                    })?;
+                    bail!("this account is not added to the blockchain yet, try again later")
+                }
+
                 let Some(our_chain) = ledger.get_transactions(pubkey) else {
                     bail!("expected our chain to exist when making transaction")
                 };

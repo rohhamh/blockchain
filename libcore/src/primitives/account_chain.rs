@@ -6,6 +6,7 @@ use std::{
 
 use anyhow::{bail, Result};
 use bincode::{deserialize, serialize};
+use ed25519_dalek::{ed25519::signature::SignerMut, Signature, SigningKey};
 use libp2p::{identity::ed25519, PeerId};
 use primitive_types::U512;
 use serde::{Deserialize, Serialize};
@@ -22,12 +23,14 @@ type AccountChainIndex = u64;
 type GroupIndex = u64;
 type GroupIdIndex = u64;
 
-#[derive(Debug, Serialize, Deserialize)]
+// FIXME: AccountChain shouldn't be clone
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountChain {
     /// The accounts in the `AccountChain`
     accounts: Vec<AccountRow>,
 
     /// Index from public key to vector index
+    /// TODO: use `Cell` to avoid taking mutable references to self for updating index
     #[serde(skip_serializing)]
     index_by_pubkey: HashMap<PublicKey, AccountChainIndex>,
 
@@ -62,14 +65,51 @@ impl AccountRow {
     }
 
     pub fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
+        let mut public_key = [0; 32];
+        self.public_key.to_big_endian(&mut public_key);
+        crypto::keypair::VerifyingKey::from_bytes(&public_key).unwrap()
+    }
+
+    pub fn witness_verifying_key(&self) -> ed25519_dalek::VerifyingKey {
         let mut witness_public_key = [0; 32];
-        self.public_key.to_big_endian(&mut witness_public_key);
+        self.witness_id.to_big_endian(&mut witness_public_key);
         crypto::keypair::VerifyingKey::from_bytes(&witness_public_key).unwrap()
     }
 
     // TODO: This will change with the introduction of AI into the system
     pub fn is_witness(&self) -> bool {
         self.id_in_group == 0
+    }
+
+    pub fn tbs(&self) -> Vec<u8> {
+        tracing::trace!("generating tbs for {self:?}");
+        let mut public_key = [0; 32];
+        self.public_key.to_big_endian(&mut public_key);
+        let tbs = [
+            &self.group.to_be_bytes()[..],
+            &self.id_in_group.to_be_bytes()[..],
+            &public_key,
+        ]
+        .concat();
+        tracing::trace!("tbs of account row: {tbs:?}");
+        tbs
+    }
+
+    pub fn sign_as_witness(&mut self, mut key: SigningKey) {
+        tracing::debug!("signing self as witness: {self:?}");
+        self.witness_signature = key.sign(&self.tbs()).to_bytes().into();
+        self.witness_id = key.verifying_key().to_bytes().into()
+    }
+
+    pub fn verify_witness_signature(&self) -> Result<()> {
+        tracing::trace!("verifying witness signature: {self:?}");
+
+        let mut signature_bytes = [0; 64];
+        self.witness_signature.to_big_endian(&mut signature_bytes);
+        let signature = Signature::from_bytes(&signature_bytes);
+        Ok(self
+            .witness_verifying_key()
+            .verify_strict(&self.tbs(), &signature)?)
     }
 }
 
@@ -83,6 +123,25 @@ impl AccountChain {
         };
         chain.index();
         chain
+    }
+
+    /// Instantiates a new `AccountRow` with the next group and id that can be added to the chain
+    /// Returns Ok(None) if identity already exists
+    pub fn new_row(&mut self, identity: PublicKey) -> Result<Option<AccountRow>> {
+        if self.has(&identity)? {
+            return Ok(None);
+        }
+        let (g, gid) = self.get_next_group_and_id();
+
+        Ok(Some(AccountRow {
+            group: g,
+            id_in_group: gid,
+            public_key: identity,
+            witness_id: 0.into(),
+            witness_signature: 0.into(),
+            foreign_platform_keys: vec![],
+            timestamp: Timestamp::now(),
+        }))
     }
 
     fn index(&mut self) {
@@ -334,6 +393,13 @@ impl AccountChain {
 
     pub fn accounts_mut(&mut self) -> &mut Vec<AccountRow> {
         &mut self.accounts
+    }
+
+    pub fn add_from_chain(&mut self, chain: AccountChain) -> Result<()> {
+        for account in chain.accounts {
+            self.add(account)?;
+        }
+        Ok(())
     }
 }
 
@@ -643,5 +709,23 @@ mod test {
         let chain = new_chain(rows.clone());
         let accounts = chain.accounts();
         assert_eq!(accounts.last().unwrap().clone(), rows[0]);
+    }
+
+    #[test]
+    fn add_from_chain() {
+        let mut chain1 = new_chain_no_db(vec![]);
+        let chain2 = new_chain_no_db(two_rows());
+        chain1.add_from_chain(chain2).unwrap();
+        assert_eq!(chain1.accounts.len(), 2);
+        assert!(chain1.has(&u256_1()).unwrap());
+        assert!(chain1.has(&u256_2()).unwrap());
+    }
+
+    #[test]
+    fn sign_and_verify_witness_signature() {
+        let mut row = two_rows()[0].clone();
+        let witness_keypair = crate::crypto::keypair::generate_keypair();
+        row.sign_as_witness(witness_keypair.signing_key);
+        assert!(row.verify_witness_signature().is_ok());
     }
 }

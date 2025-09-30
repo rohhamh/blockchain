@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{api, network::p2p::BehaviourEvent};
+use crate::{api, common::add_self_to_account_chain, network::p2p::BehaviourEvent};
 use anyhow::Result;
 use libcore::{
     crypto::keypair::Keypair,
@@ -104,13 +104,18 @@ impl<'a> EventLoop<'a> {
         // FIXME: If two nodes start at the same time and initialize the blockchain,
         // both would become witness of group 0
         if !self.swarm.connected_peers().collect::<Vec<_>>().is_empty() {
-            tracing::debug!("found peers, asking for account table");
-            self.get_live_account_table().await?;
+            tracing::debug!("found peers, asking for account chain");
+            self.get_live_account_chain().await?;
+            self.get_live_ledger().await?;
+        } else {
+            tracing::info!("no peers found");
         }
-        // else {
-        //     tracing::info!("no peers found, adding self to account table");
-        // }
-        // self.check_add_self_to_account_table().await?;
+        if let Err(err) =
+            add_self_to_account_chain(self.swarm, self.blockchain.clone().lock().await)
+        {
+            tracing::warn!("error adding self to account chain: {err}")
+        }
+
         Ok(())
     }
 
@@ -170,7 +175,7 @@ impl<'a> EventLoop<'a> {
         }
     }
 
-    async fn get_live_account_table(&mut self) -> Result<()> {
+    async fn get_live_account_chain(&mut self) -> Result<()> {
         if let Err(err) = self.swarm.publish(
             &self.net,
             &serialize(&PublishMessage {
@@ -182,13 +187,11 @@ impl<'a> EventLoop<'a> {
         };
         let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(10));
         tokio::pin!(sleep);
-        tracing::debug!("asking peers for their account table");
+        tracing::debug!("asking peers for their account chain");
         loop {
             select! {
                 _ = &mut sleep => {
-                    // TODO: Doing this here would be unexpected behaviour considering the name of
-                    // the function, would be better to return an error and have the caller call `check_add_self_to_account_table`
-                    // self.check_add_self_to_account_table().await?;
+                    tracing::debug!("peer account chain check timed out");
                     return Ok(())
                 }
                 event = self.swarm.select_next_some() => {
@@ -210,6 +213,50 @@ impl<'a> EventLoop<'a> {
                         ).await;
                     } else {
                         tracing::debug!("got irrelevant event during initialization {event:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    async fn get_live_ledger(&mut self) -> Result<()> {
+        if let Err(err) = self.swarm.publish(
+            &self.net,
+            &serialize(&PublishMessage {
+                sender_pubkey: self.keypair.u256_pubkey(),
+                message: PublishMessageKind::GetLedgerSize,
+            })?,
+        ) {
+            return Err(err.into());
+        };
+        let sleep = tokio::time::sleep(tokio::time::Duration::from_secs(10));
+        tokio::pin!(sleep);
+        tracing::debug!("asking peers for their ledger");
+        loop {
+            select! {
+                _ = &mut sleep => {
+                    tracing::debug!("peer ledger check timed out");
+                    return Ok(())
+                }
+                event = self.swarm.select_next_some() => {
+                    if let SwarmEvent::Behaviour(
+                        BehaviourEvent::RequestResponse(
+                            request_response::Event::Message { peer, message }
+                        )
+                    ) = event {
+                        sleep
+                            .as_mut()
+                            .reset(tokio::time::Instant::now() + tokio::time::Duration::from_secs(2));
+                        handlers::swarm::request_response::handle_request_response_event(
+                            self.swarm,
+                            &self.net,
+                            self.blockchain.clone(),
+                            &mut self.keypair,
+                            self.trx_pool_sender.clone(),
+                            request_response::Event::Message { peer, message }
+                        ).await;
+                    } else {
+                        tracing::debug!("got irrelevant event during ledger initialization {event:?}");
                     }
                 }
             }

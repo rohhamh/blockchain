@@ -24,7 +24,9 @@ pub enum PublishMessageKind {
     MultiTransaction(MultiTransaction),
     GetAccountChainSize,
     AskForAccountChain,
-    AccountRow(AccountRow)
+    GetLedgerSize,
+    AskForLedger,
+    AccountRow(AccountRow),
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -41,8 +43,11 @@ pub enum PeerToPeerMessageKind {
     AccountChainSize(U512),
     AskForAccountChain,
     AccountChain(Vec<AccountRow>),
-    AskForSignature(Vec<u8>),
-    AccountChainWitnessSignature(Vec<u8>),
+    LedgerSize(U512),
+    AskForLedger,
+    Ledger(Ledger),
+    AccountRowForSignature(AccountRow),
+    SignedAccountRow(AccountRow),
     TrxForSignature(Transaction),
     MultiTrxForSignature(MultiTransaction),
     SignedTrx(Transaction),

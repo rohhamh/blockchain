@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use bs58;
 use libcore::primitives::{Kind, PublicKey};
 use libp2p::futures::channel::oneshot;
 use serde::Deserialize;
@@ -18,10 +17,11 @@ pub async fn make_transaction(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<MakeTransaction>,
 ) -> Response {
-    let recipient = match bs58::decode(payload.recipient).into_vec() {
+    let recipient = match hex::decode(payload.recipient.clone()) {
         Ok(val) => val,
         Err(_) => return (StatusCode::BAD_REQUEST, "invalid recipient").into_response(),
     };
+    tracing::info!("received transaction request to {}", payload.recipient);
 
     let (send, rcv) = oneshot::channel();
 

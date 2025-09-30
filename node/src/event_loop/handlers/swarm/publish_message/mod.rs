@@ -78,9 +78,11 @@ pub async fn handle_publish_message(
             let has_key = match account_table.has(&account_row.public_key) {
                 Ok(d) => d,
                 Err(e) => {
-                    tracing::error!("error checking whether account_table contains public key: {e}");
-                    return
-                },
+                    tracing::error!(
+                        "error checking whether account_table contains public key: {e}"
+                    );
+                    return;
+                }
             };
             if !has_key {
                 tracing::info!(
@@ -96,7 +98,7 @@ pub async fn handle_publish_message(
             let account_chain = bc.get_account_chain();
             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
             if let Err(e) = mtrx.verify(account_chain, sender_chain.as_ref()) {
-                tracing::debug!("faulty transaction from peer {peer_id}: {e}");
+                tracing::debug!("faulty multi transaction from peer {peer_id}: {e}");
                 return;
             }
             let ledger = bc.get_ledger_mut();
@@ -105,6 +107,47 @@ pub async fn handle_publish_message(
             } else {
                 tracing::debug!("pushed transaction to ledger");
             }
+        }
+        PublishMessageKind::GetLedgerSize => {
+            tracing::debug!("got asked about our ledger size");
+            let blockchain = blockchain.lock().await;
+            let ledger = match blockchain.get_ledger().get_all_identities() {
+                Ok(ids) => ids,
+                Err(err) => {
+                    tracing::error!("error getting ledger: {err}");
+                    return;
+                }
+            };
+            if let Ok(len) = TryInto::<u128>::try_into(ledger.len()) {
+                // FIXME: this is bad logic as everyone who gets asked this, will try to connect to
+                // the peer and tell them
+                swarm.behaviour_mut().request_response.send_request(
+                    &peer_id,
+                    PeerToPeerMessage {
+                        sender_pubkey: peer_pubkey,
+                        message: PeerToPeerMessageKind::LedgerSize(len.into()),
+                    },
+                );
+                tracing::debug!("responded our ledger size with {len}");
+            }
+        }
+        PublishMessageKind::AskForLedger => {
+            tracing::info!("{peer_id}: AskForLedger");
+            let blockchain = blockchain.lock().await;
+            let ledger = match blockchain.get_ledger().get_ledger_copy() {
+                Ok(v) => v,
+                Err(err) => {
+                    tracing::error!("error getting ledger copy: {err}");
+                    return
+                },
+            };
+            swarm.behaviour_mut().request_response.send_request(
+                &peer_id,
+                PeerToPeerMessage {
+                    sender_pubkey: peer_pubkey,
+                    message: PeerToPeerMessageKind::Ledger(ledger),
+                },
+            );
         }
     }
 }

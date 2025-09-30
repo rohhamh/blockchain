@@ -60,7 +60,7 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
             let blockchain_json = fs::read_to_string(path).expect("can't read state");
             let state_blockchain: Blockchain = serde_json::from_str(&blockchain_json)
                 .expect("bad state file, could not parse blockchain from state file");
-            blockchain = blockchain.add_blockchain(&state_blockchain);
+            blockchain = blockchain.add_blockchain(state_blockchain);
         }
     } else if let Some(path) = args.state_file {
         let blockchain_json = fs::read_to_string(path).expect("can't read state");
@@ -105,4 +105,38 @@ pub async fn bootstrap(args: cli::Args) -> Result<()> {
     tracing::info!("startup event loop finished, starting main loop");
     let _ = evloop.run(api_rx, http_server).await;
     bail!("App exited")
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use libcore::crypto::keypair;
+    use std::sync::Arc;
+    use tokio::sync::Mutex;
+
+    fn new_node_context() -> NodeContext {
+        let keypair = keypair::generate_keypair();
+        let swarm_config = SwarmConfig {
+            topic: "test",
+            identity: keypair.clone(),
+            mdns: false,
+            kad: false,
+            bootnodes: vec![],
+        };
+        NodeContext {
+            blockchain: Arc::new(Mutex::new(Blockchain::new())),
+            keypair,
+            api_channels: tokio::sync::mpsc::channel(32),
+            trx_pool_channels: tokio::sync::mpsc::channel(32),
+            swarm: network::p2p::Swarm::new(swarm_config).unwrap(),
+            net: "test".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn setup_swarm() {
+        let mut node_context = new_node_context();
+        let result = node_context.setup_swarm("127.0.0.1".to_string(), "8080".to_string());
+        assert!(result.is_ok());
+    }
 }

@@ -271,11 +271,11 @@ impl Transaction {
             return Ok(());
         }
 
-        let unverified_trxs = match sender_chain.get_unverified_incoming_trxs(Some(self)) {
+        let received_trxs = match sender_chain.get_unverified_incoming_trxs(Some(self)) {
             Ok(v) => v,
             Err(err) => bail!("error getting unverified trxs: {}", err),
         };
-        if unverified_trxs.is_none() {
+        if received_trxs.is_none() {
             let prev_by_chain = sender_chain.get_last();
             if self.inner.prev_trx.is_none() {
                 ensure!(
@@ -291,7 +291,7 @@ impl Transaction {
                 "bad previous transaction hash"
             );
         } else {
-            return self.verify_unverified_incoming_trxs(unverified_trxs);
+            return self.verify_unverified_incoming_trxs(received_trxs);
         }
 
         Ok(())
@@ -312,7 +312,7 @@ impl Transaction {
 
                 ensure!(
                     sender_prev_trx_hash.0 == trxs.hash().as_slice().into(),
-                    "bad prev incoming trxs hash"
+                    "bad prev trxs hash"
                 );
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
@@ -939,7 +939,7 @@ mod tests {
 
         let result = transaction.verify_unverified_incoming_trxs(Some(trx_chain.get_chain()));
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "bad prev incoming trxs hash");
+        assert_eq!(result.unwrap_err().to_string(), "bad prev trxs hash");
     }
 
 }

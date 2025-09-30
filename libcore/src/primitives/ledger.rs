@@ -11,7 +11,7 @@ use crate::{
 
 use super::{MultiTransaction, PublicKey, Transaction, TrxChain};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Ledger {
     pub ledger: HashMap<super::PublicKey, TrxChain>,
@@ -70,6 +70,35 @@ impl Ledger {
             return Ok(trxs);
         }
         Ok(self.ledger.keys().cloned().collect())
+    }
+
+    pub fn get_ledger_copy(&self) -> anyhow::Result<Ledger> {
+        let mut ledger = Ledger::new();
+        let ids = self.get_all_identities()?;
+        for id in ids {
+            let trxs = self.get_transactions(id);
+            if let Some(trxs) = trxs {
+                for trx in trxs.get_chain() {
+                    ledger.push_transaction(id, trx)?;
+                }
+            }
+        }
+        Ok(ledger)
+    }
+
+    pub fn add_from_ledger(&mut self, ledger: Ledger) -> anyhow::Result<()> {
+        for id in ledger.get_all_identities().unwrap() {
+            for tx in ledger.get_transactions(id).unwrap().chain {
+                // TODO: is it ok if it errors?
+                let subject_of_trx = if tx.inner.amount < 0 {
+                    tx.inner.recipient
+                } else {
+                    tx.sender.unwrap()
+                };
+                self.push_transaction(subject_of_trx, tx)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn get_transactions(&self, identity: super::PublicKey) -> Option<TrxChain> {
@@ -366,5 +395,50 @@ mod test {
         assert!(ledger.contains_account(u256_1()));
         assert!(ledger.contains_account(u256_2()));
         assert!(!ledger.contains_account(u256_3()));
+    }
+
+    #[test]
+    fn get_ledger_copy_no_db() {
+        let mut ledger = new_ledger_no_db();
+        ledger.add_transactions(sample_transaction()).unwrap();
+        let ledger_copy = ledger.get_ledger_copy().unwrap();
+        assert!(ledger_copy.contains_account(u256_1()));
+        assert!(ledger_copy.contains_account(u256_2()));
+        assert!(!ledger_copy.contains_account(u256_3()));
+        let sender_chain = ledger_copy.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 1);
+        let recipient_chain = ledger_copy.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 1);
+    }
+
+    #[test]
+    fn get_ledger_copy_db() {
+        let mut ledger = new_ledger_db();
+        ledger.add_transactions(sample_transaction()).unwrap();
+        let ledger_copy = ledger.get_ledger_copy().unwrap();
+        assert!(ledger_copy.contains_account(u256_1()));
+        assert!(ledger_copy.contains_account(u256_2()));
+        assert!(!ledger_copy.contains_account(u256_3()));
+        let sender_chain = ledger_copy.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 1);
+        let recipient_chain = ledger_copy.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 1);
+    }
+
+    #[test]
+    fn add_from_ledger() {
+        let mut ledger1 = new_ledger_no_db();
+        let mut ledger2 = new_ledger_no_db();
+        let trx = sample_transaction();
+        ledger2.add_transactions(trx).unwrap();
+        ledger1.add_from_ledger(ledger2.clone()).unwrap();
+        assert!(ledger2.contains_account(u256_1()));
+        assert!(ledger2.contains_account(u256_2()));
+        assert!(ledger1.contains_account(u256_1()));
+        assert!(ledger1.contains_account(u256_2()));
+        let sender_chain = ledger1.get_transactions(u256_1()).unwrap();
+        assert_eq!(sender_chain.chain.len(), 1);
+        let recipient_chain = ledger1.get_transactions(u256_2()).unwrap();
+        assert_eq!(recipient_chain.chain.len(), 1);
     }
 }

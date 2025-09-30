@@ -2,14 +2,14 @@ pub mod indexed_vector;
 
 use anyhow::{bail, Result};
 use libcore::common::get_next_witnesses;
-use libcore::encode::serialize;
 use libcore::primitives::{
-    AccountChain, AccountRow, Blockchain, PublicKey, PublishMessage, PublishMessageKind, TrxChain,
+    AccountChain, AccountRow, Blockchain, Ledger, PeerToPeerMessage, PeerToPeerMessageKind,
+    PublicKey, TrxChain,
 };
 use primitive_types::U256;
 use std::io::{Read, Write};
 use std::{fs, path::Path};
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::MutexGuard;
 
 use libcore::crypto::keypair::{self, Keypair};
 
@@ -47,22 +47,56 @@ pub fn get_keypair(data_dir: &str) -> Result<Keypair> {
     Ok(keypair)
 }
 
-pub fn add_self_account_row(
+pub fn add_self_to_account_chain(
     swarm: &mut Swarm,
-    net: &str,
-    mut blockchain: OwnedMutexGuard<Blockchain>,
-    account_row: AccountRow,
-) -> anyhow::Result<()> {
-    tracing::debug!("adding self account row {:?}", account_row);
-    let msg = PublishMessage {
-        sender_pubkey: account_row.public_key,
-        message: PublishMessageKind::AccountRow(account_row.clone()),
+    mut blockchain: MutexGuard<Blockchain>,
+) -> Result<()> {
+    let identity = swarm.keypair.signing_key.verifying_key().to_bytes().into();
+    can_be_added_to_account_chain(
+        identity,
+        blockchain.get_ledger(),
+        blockchain.get_account_chain(),
+    )?;
+
+    let account_chain = blockchain.get_account_chain_mut();
+    let new_row = account_chain.new_row(identity)?.unwrap();
+
+    tracing::debug!("adding self account row {:?}", new_row);
+
+    let msg = PeerToPeerMessage {
+        sender_pubkey: new_row.public_key,
+        message: PeerToPeerMessageKind::AccountRowForSignature(new_row),
     };
-    let serialized_msg = &serialize(&msg)?;
-    let _msg_id = swarm.publish(net, serialized_msg)?;
-    blockchain
-        .get_account_chain_mut()
-        .add(account_row.clone())?;
+
+    let peers = get_account_chain_next_witnesses(account_chain, identity)?;
+
+    for peer in peers {
+        let msg_id = swarm
+            .behaviour_mut()
+            .request_response
+            .send_request(&peer.as_libp2p_peer_id(), msg.clone());
+        tracing::trace!(
+            "Outbound request id for adding self to account chain for peer {}: {msg_id}",
+            peer.as_libp2p_peer_id()
+        )
+    }
+    Ok(())
+}
+
+pub fn can_be_added_to_account_chain(
+    identity: PublicKey,
+    ledger: &Ledger,
+    account_chain: &AccountChain,
+) -> Result<()> {
+    let has_trx = ledger.contains_account(identity);
+    if !has_trx {
+        bail!("account doesn't have transactions")
+    }
+
+    let already_in_chain = account_chain.has(&identity)?;
+    if already_in_chain {
+        bail!("account already exists in the chain")
+    }
     Ok(())
 }
 
