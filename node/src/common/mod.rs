@@ -132,8 +132,19 @@ pub fn get_trx_chain_next_witnesses<'a>(
     trx_chain: &'a TrxChain,
     identity: PublicKey,
 ) -> Result<Vec<AccountRow>> {
-    tracing::debug!("getting next witnesses according to {}'s chain", trx_chain.owner);
+    tracing::debug!(
+        "getting next witnesses according to {}'s chain",
+        serde_json::to_string(&trx_chain.owner).unwrap()
+    );
     let accounts = account_chain.accounts();
+    tracing::debug!(
+        "getting next witnesses among accounts: {:?}",
+        accounts
+            .iter()
+            .map(|a| serde_json::to_string(&a.public_key).unwrap())
+            .collect::<Vec<_>>()
+    );
+
     let Some(last_account) = accounts.last() else {
         bail!("empty account chain");
     };
@@ -143,6 +154,7 @@ pub fn get_trx_chain_next_witnesses<'a>(
         bail!("empty trx chain");
     };
 
+    tracing::debug!("next witnesses: last_account: {last_account}, last_trx: {last_trx:?}");
     let range = (0..=last_account.id_in_group).collect::<Vec<_>>();
     if range.is_empty() {
         tracing::debug!("not enough peers in account_chain: {account_chain:?}");

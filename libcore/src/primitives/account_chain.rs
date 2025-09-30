@@ -301,10 +301,14 @@ impl AccountChain {
     }
 
     pub fn get_next_group_and_id(&mut self) -> (GroupIndex, GroupIdIndex) {
+        let last_group_is_full = false;
         if let Some(db) = self.db.as_ref() {
             // This is inefficient. A better approach would be to store metadata in a separate key.
             let groups = self.get_groups();
-            let next_group_index = groups.iter().max().map_or(0, |g| g + 1);
+            let mut next_group_index = *groups.iter().max().unwrap_or(&0);
+            if last_group_is_full {
+                next_group_index += 1;
+            }
             let prefix = Self::db_group_prefix_g(next_group_index);
             let iter = db.prefix_iterator(&prefix);
             let last_id_in_group = iter
@@ -321,7 +325,6 @@ impl AccountChain {
         if let Some(last_group) = self.index_by_group.keys().max() {
             let last_group = *last_group;
             // TODO: Add actual check for whether the group is full
-            let last_group_is_full = false;
             next_group_index = if last_group_is_full {
                 last_group + 1
             } else {
@@ -637,8 +640,8 @@ mod test {
     fn get_next_group_and_id() {
         let mut chain = new_chain(two_rows());
         let (group, id) = chain.get_next_group_and_id();
-        assert_eq!(group, 1);
-        assert_eq!(id, 0);
+        assert_eq!(group, 0);
+        assert_eq!(id, 2);
     }
 
     #[test]
