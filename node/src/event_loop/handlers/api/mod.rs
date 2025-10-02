@@ -103,7 +103,7 @@ mod tests {
     use libcore::{
         crypto::keypair,
         primitives::{
-            transaction::{self, Kind, PrevTrx, TrxData},
+            transaction::{self, Kind, PrevTrx, TrxData, Transactions},
             Timestamp,
         },
     };
@@ -111,7 +111,7 @@ mod tests {
 
     // Helper to set up the environment for tests
     async fn setup_test_env() -> (Swarm, Arc<Mutex<Blockchain>>, Keypair) {
-        let mut keypair = keypair::generate_keypair();
+        let keypair = keypair::generate_keypair();
         let swarm_config = SwarmConfig {
             topic: "test",
             identity: keypair.clone(),
@@ -161,11 +161,15 @@ mod tests {
         let (mut swarm, mut blockchain, mut keypair) = setup_test_env().await;
         let (trx_pool_tx, mut trx_pool_rx) = tokio::sync::mpsc::channel(32);
 
-        // Get the hash of the last transaction to check against `prev_trx` later
+        // Calculate the expected hash based on the logic in `set_prev`
         let expected_prev_hash = {
             let bc = blockchain.lock().await;
             let our_chain = bc.get_ledger().get_transactions(keypair.u256_pubkey()).unwrap();
-            our_chain.get_last().unwrap().hash.clone().unwrap()
+            // `set_prev` hashes incoming transactions. Our reward is an incoming trx.
+            let incoming_trxs = our_chain.get_unverified_incoming_trxs(None).unwrap().unwrap();
+            let mut trxs = Transactions(incoming_trxs);
+            trxs.0.sort_by_key(|t| t.inner.timestamp.0);
+            trxs.hash().as_slice().into()
         };
 
         let (rsp_tx, rsp_rx) = oneshot::channel();
@@ -229,7 +233,7 @@ mod tests {
         );
         assert_eq!(
             main_trx.inner.prev_trx,
-            Some(PrevTrx(expected_prev_hash.0)),
+            Some(PrevTrx(expected_prev_hash)),
             "prev_trx was not set correctly"
         );
 

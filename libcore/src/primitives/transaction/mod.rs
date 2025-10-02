@@ -58,10 +58,26 @@ impl PartialEq for Transaction {
     }
 }
 
-struct Transactions(Vec<Transaction>);
+use std::ops::{Deref, DerefMut};
+
+pub struct Transactions(pub Vec<Transaction>);
+
+impl Deref for Transactions {
+    type Target = Vec<Transaction>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Transactions {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 
 impl Transactions {
-    fn hash(&self) -> Vec<u8> {
+    pub fn hash(&self) -> Vec<u8> {
         let mut state = Sha3_256::new();
         for t in self.0.iter() {
             state.update(
