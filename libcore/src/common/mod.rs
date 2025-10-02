@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 pub use dirs;
 use impl_serde::serialize;
 use rand::{rngs::StdRng, seq::IteratorRandom, SeedableRng};
@@ -74,12 +74,21 @@ pub fn get_next_witnesses(
     mut range: Vec<u64>,
     trx_sender: PublicKey,
 ) -> Result<Vec<AccountRow>> {
+    // dbg!(format!(
+    //     "going to choose {witnesses} witnesses among {range:?} excluding {}",
+    //     serde_json::to_string(&trx_sender).unwrap(),
+    // ));
     let mut r = StdRng::seed_from_u64(seed);
 
     if let Some(row) = chain.get_account_row(&trx_sender)? {
         // TODO: do not unwrap?
         range.remove(row.id_in_group.try_into().unwrap());
     }
+
+    if range.is_empty() {
+        bail!("range empty after removing the sender")
+    }
+
     let account_rows: Vec<AccountRow> = (0..witnesses)
         .map(|_| {
             let id = range.iter().choose(&mut r).unwrap().to_owned();
@@ -92,5 +101,9 @@ pub fn get_next_witnesses(
         .map(|id| chain.get_account_row_by_group_and_group_id(0, id).unwrap())
         .collect();
 
+    // dbg!(format!(
+    //     "chose {} as witnesses",
+    //     serde_json::to_string(&account_rows).unwrap()
+    // ));
     Ok(account_rows)
 }
