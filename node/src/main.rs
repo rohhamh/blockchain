@@ -37,13 +37,13 @@ async fn main() -> anyhow::Result<()> {
     let env_filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new(tracing::Level::INFO.as_str()));
     let (non_blocking_stdout, _stdout_guard) = non_blocking(std::io::stdout());
-    //let formatting_layer =
+    let formatting_layer =
     BunyanFormattingLayer::new("blockchain".into(), non_blocking_stdout.clone());
     let subscriber = Registry::default()
         .with(env_filter)
         .with(JsonStorageLayer)
-        // .with(formatting_layer);
-        .with(tracing_subscriber::fmt::Layer::new().with_writer(non_blocking_stdout));
+        .with(formatting_layer);
+        // .with(tracing_subscriber::fmt::Layer::new().with_writer(non_blocking_stdout));
     tracing::subscriber::set_global_default(subscriber).expect("Failed to set subscriber");
     bootstrap(cli::Args::parse()).await?;
     Ok(())
