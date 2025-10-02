@@ -165,3 +165,219 @@ pub fn get_trx_chain_next_witnesses<'a>(
 
     get_next_witnesses(account_chain, seed, 1, range, identity)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use libcore::primitives::{
+        transaction::{Transaction, TrxData, Version},
+        TrxChain,
+    };
+    use std::fs;
+
+    #[tokio::test]
+    async fn test_get_keypair() {
+        let dir = tmpdir::TmpDir::new("blockchain-dev-testdir").await.unwrap();
+        let data_dir = dir.to_path_buf();
+        let data_dir = data_dir.to_str().unwrap();
+
+        // 1. Test key generation when no key exists
+        let keypair1 = get_keypair(data_dir).unwrap();
+        let key_path = Path::new(data_dir).join("account.key");
+        assert!(fs::metadata(&key_path).is_ok());
+
+        // 2. Test key recovery when a key already exists
+        let keypair2 = get_keypair(data_dir).unwrap();
+        assert_eq!(keypair1.u256_pubkey(), keypair2.u256_pubkey());
+
+        dir.close().await.unwrap();
+    }
+
+    fn sample_transaction(sender: PublicKey, recipient: PublicKey) -> Transaction {
+        let mut trx = Transaction::new_with_tx_data(TrxData {
+            version: Version::One,
+            nonce: 0,
+            amount: 100,
+            recipient,
+            prev_trx: None,
+            timestamp: Default::default(),
+            data: None,
+        });
+        trx.sender = Some(sender);
+        trx.hash().unwrap();
+        trx
+    }
+
+    #[test]
+    fn test_can_be_added_to_account_chain() {
+        let mut ledger = Ledger::new();
+        let mut account_chain = AccountChain::new(vec![]);
+        let keypair = keypair::generate_keypair();
+        let identity = keypair.u256_pubkey();
+
+        // 1. Account can be added
+        let trx = sample_transaction(identity, keypair::generate_keypair().u256_pubkey());
+        ledger.add_transactions(trx).unwrap();
+        assert!(can_be_added_to_account_chain(identity, &ledger, &account_chain).is_ok());
+
+        // 2. Account cannot be added (already in chain)
+        let acc = account_chain.new_row(identity).unwrap().unwrap();
+        account_chain.add(acc).unwrap();
+        assert!(can_be_added_to_account_chain(identity, &ledger, &account_chain).is_err());
+        assert_eq!(
+            can_be_added_to_account_chain(identity, &ledger, &account_chain)
+                .unwrap_err()
+                .to_string(),
+            "account already exists in the chain"
+        );
+
+        // 3. Account cannot be added (no transactions)
+        let keypair2 = keypair::generate_keypair();
+        let identity2 = keypair2.u256_pubkey();
+        let account_chain2 = AccountChain::new(vec![]);
+        assert!(can_be_added_to_account_chain(identity2, &ledger, &account_chain2).is_err());
+        assert_eq!(
+            can_be_added_to_account_chain(identity2, &ledger, &account_chain2)
+                .unwrap_err()
+                .to_string(),
+            "account doesn't have transactions"
+        );
+    }
+
+    #[test]
+    fn test_get_account_chain_next_witnesses() {
+        let mut account_chain = AccountChain::new(vec![]);
+        let keypair = keypair::generate_keypair();
+        let identity = keypair.u256_pubkey();
+
+        // 1. Empty account chain
+        assert!(get_account_chain_next_witnesses(&account_chain, identity).is_err());
+        assert_eq!(
+            get_account_chain_next_witnesses(&account_chain, identity)
+                .unwrap_err()
+                .to_string(),
+            "empty account chain"
+        );
+
+        // 2. Not enough peers
+        account_chain.new_row(identity).unwrap();
+        let account = account_chain.new_row(identity).unwrap().unwrap();
+        let add_account_result = account_chain.add(account);
+        assert!(
+            add_account_result.is_ok(),
+            "add_account_failed: {}",
+            add_account_result.unwrap_err(),
+        );
+
+        assert!(get_account_chain_next_witnesses(&account_chain, identity).is_err());
+        assert_eq!(
+            get_account_chain_next_witnesses(&account_chain, identity)
+                .unwrap_err()
+                .to_string(),
+            "range empty after removing the sender"
+        );
+
+        // 3. Enough peers
+        let keypair2 = keypair::generate_keypair();
+        let identity2 = keypair2.u256_pubkey();
+        let account = account_chain.new_row(identity2).unwrap().unwrap();
+        let add_account_result = account_chain.add(account);
+        assert!(
+            add_account_result.is_ok(),
+            "add_account_failed: {}",
+            add_account_result.unwrap_err(),
+        );
+        let next_witnesses_result = get_account_chain_next_witnesses(&account_chain, identity);
+        assert!(
+            next_witnesses_result.is_ok(),
+            "expected to get next witnesses: {}",
+            next_witnesses_result.unwrap_err(),
+        );
+        let witnesses = get_account_chain_next_witnesses(&account_chain, identity).unwrap();
+        assert_eq!(witnesses.len(), 1);
+        assert_ne!(witnesses[0].public_key, identity);
+
+        // 4. Deterministic check
+        let keypair3 = keypair::generate_keypair();
+        let identity3 = keypair3.u256_pubkey();
+        let account = account_chain.new_row(identity3).unwrap().unwrap();
+        account_chain.add(account).unwrap();
+
+        let keypair4 = keypair::generate_keypair();
+        let identity4 = keypair4.u256_pubkey();
+        let account = account_chain.new_row(identity4).unwrap().unwrap();
+        account_chain.add(account).unwrap();
+
+        let witnesses1 = get_account_chain_next_witnesses(&account_chain, identity).unwrap();
+        let witnesses2 = get_account_chain_next_witnesses(&account_chain, identity).unwrap();
+        assert_eq!(witnesses1[0].public_key, witnesses2[0].public_key);
+        assert_ne!(witnesses1[0].public_key, identity);
+
+        // 5. Seed change check
+        let keypair5 = keypair::generate_keypair();
+        let identity5 = keypair5.u256_pubkey();
+        let account = account_chain.new_row(identity5).unwrap().unwrap();
+        account_chain.add(account).unwrap();
+        for _ in 0..1000 {
+            let account = account_chain
+                .new_row(keypair::generate_keypair().u256_pubkey())
+                .unwrap()
+                .unwrap();
+            account_chain.add(account).unwrap();
+        }
+
+        let witnesses3 = get_account_chain_next_witnesses(&account_chain, identity).unwrap();
+        let witnesses3_2 = get_account_chain_next_witnesses(&account_chain, identity).unwrap();
+        assert_ne!(witnesses2[0].public_key, witnesses3[0].public_key);
+        assert_eq!(witnesses3[0].public_key, witnesses3_2[0].public_key);
+        assert_ne!(witnesses3[0].public_key, identity);
+    }
+
+    #[test]
+    fn test_get_trx_chain_next_witnesses() {
+        let mut account_chain = AccountChain::new(vec![]);
+        let mut trx_chain = TrxChain::new(keypair::generate_keypair().u256_pubkey(), vec![]);
+        let keypair = keypair::generate_keypair();
+        let identity = keypair.u256_pubkey();
+
+        // 1. Empty account chain
+        assert!(get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity).is_err());
+        assert_eq!(
+            get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity)
+                .unwrap_err()
+                .to_string(),
+            "empty account chain"
+        );
+
+        // 2. Empty trx chain
+        let acc = account_chain.new_row(identity).unwrap().unwrap();
+        account_chain.add(acc).unwrap();
+        assert!(get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity).is_err());
+        assert_eq!(
+            get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity)
+                .unwrap_err()
+                .to_string(),
+            "empty trx chain"
+        );
+
+        // 3. Not enough peers
+        let trx = sample_transaction(identity, keypair::generate_keypair().u256_pubkey());
+        trx_chain.push(trx).unwrap();
+        assert!(get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity).is_err());
+        assert_eq!(
+            get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity)
+                .unwrap_err()
+                .to_string(),
+            "range empty after removing the sender"
+        );
+
+        // 4. Enough peers
+        let keypair2 = keypair::generate_keypair();
+        let identity2 = keypair2.u256_pubkey();
+        let acc = account_chain.new_row(identity2).unwrap().unwrap();
+        account_chain.add(acc).unwrap();
+        let witnesses = get_trx_chain_next_witnesses(&account_chain, &trx_chain, identity).unwrap();
+        assert_eq!(witnesses.len(), 1);
+        assert_ne!(witnesses[0].public_key, identity);
+    }
+}
