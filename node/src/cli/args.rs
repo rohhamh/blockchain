@@ -40,5 +40,5 @@ pub struct Args {
 
     #[arg(long, default_value_t = super::DEFAULT_DISABLE_DB)]
     /// Disables blockchain's db, the blockchain will only be kept in memory
-    pub memory_only: bool
+    pub memory_only: bool,
 }

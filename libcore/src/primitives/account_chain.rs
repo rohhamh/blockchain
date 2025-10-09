@@ -1,6 +1,8 @@
 use crate::{primitives::Timestamp, rocksdb_make_key};
 use std::{
-    collections::{HashMap, HashSet}, fmt::Display, sync::Arc
+    collections::{HashMap, HashSet},
+    fmt::Display,
+    sync::Arc,
 };
 
 use anyhow::{bail, Result};
@@ -346,10 +348,10 @@ impl AccountChain {
             next_id_in_next_group,
             group,
         );
-        dbg!(format!(
-            "next_group_index: {}, next_id_in_next_group: {} among {:?}",
-            next_group_index, next_id_in_next_group, group,
-        ));
+        // dbg!(format!(
+        //     "next_group_index: {}, next_id_in_next_group: {} among {:?}",
+        //     next_group_index, next_id_in_next_group, group,
+        // ));
         (next_group_index, next_id_in_next_group)
     }
 
@@ -545,8 +547,14 @@ mod test {
         };
         assert_eq!(returned_row, row);
 
-        assert!(chain.index_by_pubkey.get(&row.public_key).is_some_and(|r| *r == 0));
-        assert!(chain.index_by_group.get(&row.group).is_some_and(|r| *r == vec![0]));
+        assert!(chain
+            .index_by_pubkey
+            .get(&row.public_key)
+            .is_some_and(|r| *r == 0));
+        assert!(chain
+            .index_by_group
+            .get(&row.group)
+            .is_some_and(|r| *r == vec![0]));
 
         let row2 = two_rows()[1].clone();
         chain.add(row2.clone()).unwrap();

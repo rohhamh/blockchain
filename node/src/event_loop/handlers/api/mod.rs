@@ -103,7 +103,7 @@ mod tests {
     use libcore::{
         crypto::keypair,
         primitives::{
-            transaction::{self, Kind, PrevTrx, TrxData, Transactions},
+            transaction::{self, Kind, PrevTrx, Transactions, TrxData},
             Timestamp,
         },
     };
@@ -149,7 +149,9 @@ mod tests {
         initial_funding.kind = Kind::Reward;
         initial_funding.hash().unwrap();
 
-        ledger.push_transaction(our_pubkey, initial_funding).unwrap();
+        ledger
+            .push_transaction(our_pubkey, initial_funding)
+            .unwrap();
 
         let blockchain = Arc::new(Mutex::new(blockchain));
 
@@ -164,9 +166,15 @@ mod tests {
         // Calculate the expected hash based on the logic in `set_prev`
         let expected_prev_hash = {
             let bc = blockchain.lock().await;
-            let our_chain = bc.get_ledger().get_transactions(keypair.u256_pubkey()).unwrap();
+            let our_chain = bc
+                .get_ledger()
+                .get_transactions(keypair.u256_pubkey())
+                .unwrap();
             // `set_prev` hashes incoming transactions. Our reward is an incoming trx.
-            let incoming_trxs = our_chain.get_unverified_incoming_trxs(None).unwrap().unwrap();
+            let incoming_trxs = our_chain
+                .get_unverified_incoming_trxs(None)
+                .unwrap()
+                .unwrap();
             let mut trxs = Transactions(incoming_trxs);
             trxs.0.sort_by_key(|t| t.inner.timestamp.0);
             trxs.hash().as_slice().into()
@@ -282,7 +290,9 @@ mod tests {
         });
         initial_funding.kind = Kind::Reward;
         initial_funding.hash().unwrap();
-        ledger.push_transaction(our_pubkey, initial_funding).unwrap();
+        ledger
+            .push_transaction(our_pubkey, initial_funding)
+            .unwrap();
         let mut blockchain = Arc::new(Mutex::new(blockchain));
 
         let (trx_pool_tx, _trx_pool_rx) = tokio::sync::mpsc::channel(32);
@@ -320,7 +330,10 @@ mod tests {
         assert!(response.is_err());
         let err = response.unwrap_err();
         // The inner error comes from `get_account_chain_next_witnesses`
-        assert_eq!(err.to_string(), "error trying to add this account to the blockchain: empty account chain");
+        assert_eq!(
+            err.to_string(),
+            "error trying to add this account to the blockchain: empty account chain"
+        );
     }
 
     #[tokio::test]
@@ -454,7 +467,9 @@ mod tests {
         });
         initial_funding.kind = Kind::Reward;
         initial_funding.hash().unwrap();
-        ledger.push_transaction(our_pubkey, initial_funding).unwrap();
+        ledger
+            .push_transaction(our_pubkey, initial_funding)
+            .unwrap();
         let mut blockchain = Arc::new(Mutex::new(blockchain));
 
         let (trx_pool_tx, _trx_pool_rx) = tokio::sync::mpsc::channel(32);

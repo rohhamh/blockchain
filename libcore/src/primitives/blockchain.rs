@@ -48,8 +48,12 @@ impl Blockchain {
     }
 
     pub fn add_blockchain(mut self, blockchain: Blockchain) -> Blockchain {
-        self.account_chain.add_from_chain(blockchain.account_chain).unwrap();
-        self.ledger.add_from_ledger(blockchain.ledger.clone()).unwrap();
+        self.account_chain
+            .add_from_chain(blockchain.account_chain)
+            .unwrap();
+        self.ledger
+            .add_from_ledger(blockchain.ledger.clone())
+            .unwrap();
         self
     }
 

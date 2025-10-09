@@ -1,9 +1,9 @@
 use primitive_types::U256;
 use rand;
 
-use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey};
-pub use ed25519_dalek::VerifyingKey;
 pub use ed25519_dalek::ed25519::signature::SignerMut as Signature;
+pub use ed25519_dalek::VerifyingKey;
+use ed25519_dalek::{pkcs8::spki::der::pem, SigningKey};
 
 #[derive(Debug, Clone)]
 pub struct Keypair {
@@ -31,8 +31,7 @@ pub fn generate_keypair() -> Keypair {
     }
 }
 
-pub trait U256String {
-}
+pub trait U256String {}
 
 pub trait Pkcs8V15Pem {
     fn to_pem(&self) -> Result<String, pem::Error>;

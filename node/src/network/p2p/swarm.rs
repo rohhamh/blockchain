@@ -11,9 +11,9 @@ use libp2p::{
     gossipsub::{self, PublishError, ValidationMode},
     identify, kad, mdns,
     multiaddr::Protocol,
-    request_response::{self, ProtocolSupport},
+    request_response::{self, OutboundRequestId, ProtocolSupport, ResponseChannel},
     swarm::{behaviour::toggle::Toggle, NetworkBehaviour},
-    Multiaddr, StreamProtocol,
+    Multiaddr, PeerId, StreamProtocol,
 };
 use std::{
     iter,
@@ -209,6 +209,40 @@ impl Swarm {
     ) -> Result<gossipsub::MessageId, PublishError> {
         let topic = gossipsub::IdentTopic::new(topic);
         self.behaviour_mut().gossipsub.publish(topic.clone(), data)
+    }
+}
+
+pub trait SwarmApi {
+    fn send_request(&mut self, peer_id: &PeerId, message: PeerToPeerMessage);
+    fn send_response(
+        &mut self,
+        channel: ResponseChannel<PeerToPeerMessage>,
+        message: PeerToPeerMessage,
+    ) -> Result<(), PeerToPeerMessage>;
+    fn publish(&mut self, topic: &str, data: &[u8]) -> Result<gossipsub::MessageId, PublishError>;
+}
+
+impl SwarmApi for Swarm {
+    fn send_request(&mut self, peer_id: &PeerId, message: PeerToPeerMessage) {
+        let _ = self
+            .behaviour_mut()
+            .request_response
+            .send_request(peer_id, message);
+    }
+
+    fn send_response(
+        &mut self,
+        channel: ResponseChannel<PeerToPeerMessage>,
+        message: PeerToPeerMessage,
+    ) -> Result<(), PeerToPeerMessage> {
+        self.behaviour_mut()
+            .request_response
+            .send_response(channel, message)
+    }
+
+    fn publish(&mut self, topic: &str, data: &[u8]) -> Result<gossipsub::MessageId, PublishError> {
+        let topic = gossipsub::IdentTopic::new(topic);
+        self.behaviour_mut().gossipsub.publish(topic, data)
     }
 }
 

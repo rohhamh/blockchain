@@ -1,5 +1,5 @@
-use std::hash::Hash;
 use std::collections::HashMap;
+use std::hash::Hash;
 
 pub struct IndexedVector<K, V> {
     vec: Vec<V>,
@@ -64,7 +64,10 @@ mod tests {
     #[test]
     fn test_push_and_get() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
         indexed_vec.push(item1.clone());
 
         assert_eq!(indexed_vec.get(1), Some(&item1));
@@ -74,7 +77,10 @@ mod tests {
     #[test]
     fn test_delete_simple() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
         indexed_vec.push(item1.clone());
         indexed_vec.delete(1);
         assert_eq!(indexed_vec.get(1), None);
@@ -83,9 +89,18 @@ mod tests {
     #[test]
     fn test_delete_and_get_bug_scenario() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
-        let item2 = TestItem { id: 2, data: "two".to_string() };
-        let item3 = TestItem { id: 3, data: "three".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
+        let item2 = TestItem {
+            id: 2,
+            data: "two".to_string(),
+        };
+        let item3 = TestItem {
+            id: 3,
+            data: "three".to_string(),
+        };
 
         indexed_vec.push(item1.clone());
         indexed_vec.push(item2.clone());
@@ -105,9 +120,18 @@ mod tests {
     #[test]
     fn test_delete_first_element() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
-        let item2 = TestItem { id: 2, data: "two".to_string() };
-        let item3 = TestItem { id: 3, data: "three".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
+        let item2 = TestItem {
+            id: 2,
+            data: "two".to_string(),
+        };
+        let item3 = TestItem {
+            id: 3,
+            data: "three".to_string(),
+        };
 
         indexed_vec.push(item1.clone());
         indexed_vec.push(item2.clone());
@@ -126,9 +150,18 @@ mod tests {
     #[test]
     fn test_delete_last_element() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
-        let item2 = TestItem { id: 2, data: "two".to_string() };
-        let item3 = TestItem { id: 3, data: "three".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
+        let item2 = TestItem {
+            id: 2,
+            data: "two".to_string(),
+        };
+        let item3 = TestItem {
+            id: 3,
+            data: "three".to_string(),
+        };
 
         indexed_vec.push(item1.clone());
         indexed_vec.push(item2.clone());
@@ -146,7 +179,10 @@ mod tests {
     #[test]
     fn test_get_mut() {
         let mut indexed_vec = IndexedVector::new(Box::new(key_func));
-        let item1 = TestItem { id: 1, data: "one".to_string() };
+        let item1 = TestItem {
+            id: 1,
+            data: "one".to_string(),
+        };
         indexed_vec.push(item1.clone());
 
         let new_item_data = "new one".to_string();
@@ -154,7 +190,10 @@ mod tests {
             item.data = new_item_data.clone();
         }
 
-        let expected_item = TestItem { id: 1, data: new_item_data };
+        let expected_item = TestItem {
+            id: 1,
+            data: new_item_data,
+        };
         assert_eq!(indexed_vec.get(1), Some(&expected_item));
     }
 }

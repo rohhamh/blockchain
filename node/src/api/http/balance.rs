@@ -6,13 +6,13 @@ use axum::{
     Json,
 };
 use libcore::primitives::PublicKey;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::AppState;
 
 pub async fn get_balance(
     State(state): State<Arc<AppState>>,
-    Query(payload): Query<GetBalance>,
+    Query(payload): Query<GetBalanceRequest>,
 ) -> impl IntoResponse {
     let blockchain = &state.blockchain.lock().await;
     let account = blockchain
@@ -20,11 +20,16 @@ pub async fn get_balance(
         .get_transactions(payload.identity)
         .map(|trxs| trxs.get_balance());
 
-    let json = Json(account);
+    let json = Json(GetBalanceResopnse { balance: account });
     json.into_response()
 }
 
 #[derive(Deserialize)]
-pub struct GetBalance {
+pub struct GetBalanceRequest {
     identity: PublicKey,
+}
+
+#[derive(Serialize)]
+pub struct GetBalanceResopnse {
+    balance: Option<i128>,
 }

@@ -11,10 +11,10 @@ use primitive_types::U512;
 use std::sync::Arc;
 use tokio::sync::{mpsc::Sender, Mutex};
 
-use crate::{common::can_be_added_to_account_chain, network::p2p::Swarm};
+use crate::{common::can_be_added_to_account_chain, network::p2p::SwarmApi};
 
-pub async fn handle_request_response_event(
-    swarm: &mut Swarm,
+pub async fn handle_request_response_event<S: SwarmApi>(
+    swarm: &mut S,
     net: &str,
     blockchain: Arc<Mutex<Blockchain>>,
     keypair: &mut Keypair,
@@ -56,7 +56,7 @@ pub async fn handle_request_response_event(
                 } => {
                     match message {
                         PeerToPeerMessageKind::Ok => {
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -71,7 +71,7 @@ pub async fn handle_request_response_event(
                             if <usize as Into<U512>>::into(account_chain_len)
                                 < peer_account_chain_len
                             {
-                                swarm.behaviour_mut().request_response.send_request(
+                                swarm.send_request(
                                     &peer,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -85,7 +85,7 @@ pub async fn handle_request_response_event(
                             tracing::info!("{peer} is asking for AccountChain");
                             let mut blockchain = blockchain.lock().await;
                             let account_chain = blockchain.get_account_chain_mut();
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -113,7 +113,7 @@ pub async fn handle_request_response_event(
                         }
                         PeerToPeerMessageKind::GetAccountChainSize => {
                             let blockchain = blockchain.lock().await;
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -135,7 +135,7 @@ pub async fn handle_request_response_event(
                                 tracing::debug!(
                                     "peer can't be added to the chain, rejecting... {err}"
                                 );
-                                let result = swarm.behaviour_mut().request_response.send_response(
+                                let result = swarm.send_response(
                                     channel,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -153,7 +153,7 @@ pub async fn handle_request_response_event(
                                 "peer can be added to the chain, going to sign as witness now"
                             );
                             row.sign_as_witness(keypair.signing_key.clone());
-                            let result = swarm.behaviour_mut().request_response.send_response(
+                            let result = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -172,7 +172,7 @@ pub async fn handle_request_response_event(
                             let bc = blockchain.lock().await;
                             let sender_chain = bc.get_ledger().get_transactions(peer_pubkey);
                             if let Err(e) = trx.witness_verify_before_sign(sender_chain.as_ref()) {
-                                let _ = swarm.behaviour_mut().request_response.send_response(
+                                let _ = swarm.send_response(
                                     channel,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -187,7 +187,7 @@ pub async fn handle_request_response_event(
                                 return;
                             };
                             tracing::debug!("returning signed trx: {trx:?}");
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -219,7 +219,7 @@ pub async fn handle_request_response_event(
                                 tracing::debug!(
                                     "transaction verification failed for multi transaction: {err}"
                                 );
-                                let _ = swarm.behaviour_mut().request_response.send_response(
+                                let _ = swarm.send_response(
                                     channel,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -239,7 +239,7 @@ pub async fn handle_request_response_event(
                                 tracing::debug!(
                                     "multi transaction verification failed for multi transaction: {e}"
                                 );
-                                let _ = swarm.behaviour_mut().request_response.send_response(
+                                let _ = swarm.send_response(
                                     channel,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -251,7 +251,7 @@ pub async fn handle_request_response_event(
                             tracing::debug!(
                                 "returning signed multi signed_multi_trxs: {signed_multi_trxs:?}"
                             );
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),
@@ -284,7 +284,7 @@ pub async fn handle_request_response_event(
                                 blockchain.get_ledger().get_all_identities().unwrap().len();
                             tracing::info!("peer {peer} sent their ledger len: {peer_ledger_len}, ours is {ledger_len}");
                             if <usize as Into<U512>>::into(ledger_len) < peer_ledger_len {
-                                swarm.behaviour_mut().request_response.send_request(
+                                swarm.send_request(
                                     &peer,
                                     PeerToPeerMessage {
                                         sender_pubkey: keypair.u256_pubkey(),
@@ -298,7 +298,7 @@ pub async fn handle_request_response_event(
                             tracing::info!("{peer} is asking for Ledger");
                             let blockchain = blockchain.lock().await;
                             let ledger = blockchain.get_ledger().get_ledger_copy();
-                            _ = swarm.behaviour_mut().request_response.send_response(
+                            _ = swarm.send_response(
                                 channel,
                                 PeerToPeerMessage {
                                     sender_pubkey: keypair.u256_pubkey(),

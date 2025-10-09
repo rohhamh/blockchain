@@ -281,7 +281,6 @@ impl Transaction {
 
     /// Verifies that the hash of the previous transaction is correctly set
     fn verify_prev_hash(&self, sender_chain: &TrxChain) -> Result<()> {
-
         // NOTE: this isn't well thought out or well tested, subject to change
         if self.kind != Kind::Payment {
             return Ok(());
@@ -298,7 +297,7 @@ impl Transaction {
                     prev_by_chain.is_none(),
                     "expected previous transaction hash, but it's empty"
                 );
-                return Ok(())
+                return Ok(());
             }
             let prev = self.inner.prev_trx.clone().unwrap();
             let prev_by_chain_hash = prev_by_chain.unwrap().hash.unwrap();
@@ -624,7 +623,9 @@ mod tests {
         let verifying_key = keypair.signing_key.verifying_key();
         let signature_bytes: [u8; 64] = fee_trx.signature.unwrap().into();
         let signature = Signature::from_bytes(&signature_bytes);
-        assert!(verifying_key.verify_strict(&inner_bytes, &signature).is_ok());
+        assert!(verifying_key
+            .verify_strict(&inner_bytes, &signature)
+            .is_ok());
     }
 
     #[test]
@@ -633,7 +634,11 @@ mod tests {
         let transaction = Transaction::new_with_tx_data(trx_data);
         let mut keypair = create_test_keypair();
         let witness_keypair = create_test_keypair();
-        let witness_addrs = vec![witness_keypair.signing_key.verifying_key().to_bytes().into()];
+        let witness_addrs = vec![witness_keypair
+            .signing_key
+            .verifying_key()
+            .to_bytes()
+            .into()];
         let reward_trxs = transaction
             .get_reward_trxs(&witness_addrs, &mut keypair)
             .unwrap();
@@ -647,7 +652,9 @@ mod tests {
         let verifying_key = keypair.signing_key.verifying_key();
         let signature_bytes: [u8; 64] = reward_trx.signature.unwrap().into();
         let signature = Signature::from_bytes(&signature_bytes);
-        assert!(verifying_key.verify_strict(&inner_bytes, &signature).is_ok());
+        assert!(verifying_key
+            .verify_strict(&inner_bytes, &signature)
+            .is_ok());
     }
 
     #[test]
@@ -692,7 +699,11 @@ mod tests {
         transaction.hash().unwrap();
 
         let mut witness_keypair = create_test_keypair();
-        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_pub_key = witness_keypair
+            .signing_key
+            .verifying_key()
+            .to_bytes()
+            .into();
         let witness_account = AccountRow {
             public_key: witness_pub_key,
             id_in_group: 0,
@@ -702,7 +713,9 @@ mod tests {
             witness_id: Default::default(),
             witness_signature: Default::default(),
         };
-        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+        transaction
+            .sign_as_witness(&mut witness_keypair.signing_key)
+            .unwrap();
 
         let sender_account = AccountRow {
             public_key: sender_pub_key,
@@ -718,7 +731,11 @@ mod tests {
         trx_chain.push(transaction.clone()).unwrap();
 
         let result = transaction.verify(&account_chain, Some(&trx_chain));
-        assert!(result.is_ok(), "verification failed with error: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "verification failed with error: {:?}",
+            result.err()
+        );
     }
 
     #[test]
@@ -739,7 +756,11 @@ mod tests {
             .unwrap();
 
         let result = transaction.witness_verify_before_sign(Some(&trx_chain));
-        assert!(result.is_ok(), "witness verification failed with error: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "witness verification failed with error: {:?}",
+            result.err()
+        );
     }
     #[test]
     fn test_verify_witness_signatures_valid() {
@@ -747,7 +768,11 @@ mod tests {
         let mut transaction = Transaction::new_with_tx_data(trx_data);
 
         let mut witness_keypair = create_test_keypair();
-        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_pub_key = witness_keypair
+            .signing_key
+            .verifying_key()
+            .to_bytes()
+            .into();
         let witness_account = AccountRow {
             public_key: witness_pub_key,
             id_in_group: 0,
@@ -757,10 +782,16 @@ mod tests {
             witness_id: Default::default(),
             witness_signature: Default::default(),
         };
-        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+        transaction
+            .sign_as_witness(&mut witness_keypair.signing_key)
+            .unwrap();
 
         let result = transaction.verify_witness_signatures(vec![&witness_account]);
-        assert!(result.is_ok(), "witness signature verification failed with error: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "witness signature verification failed with error: {:?}",
+            result.err()
+        );
     }
 
     #[test]
@@ -785,7 +816,11 @@ mod tests {
         trx_chain.push(transaction.clone()).unwrap();
 
         let result = transaction.verify_prev_hash(&trx_chain);
-        assert!(result.is_ok(), "prev hash verification failed with error: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "prev hash verification failed with error: {:?}",
+            result.err()
+        );
     }
 
     #[test]
@@ -807,7 +842,11 @@ mod tests {
         transaction.inner.prev_trx = Some(PrevTrx(hash.as_slice().into()));
 
         let result = transaction.verify_unverified_incoming_trxs(Some(trx_chain.get_chain()));
-        assert!(result.is_ok(), "unverified incoming trxs verification failed with error: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "unverified incoming trxs verification failed with error: {:?}",
+            result.err()
+        );
     }
 
     #[test]
@@ -831,7 +870,11 @@ mod tests {
         transaction.hash().unwrap();
 
         let mut witness_keypair = create_test_keypair();
-        let witness_pub_key = witness_keypair.signing_key.verifying_key().to_bytes().into();
+        let witness_pub_key = witness_keypair
+            .signing_key
+            .verifying_key()
+            .to_bytes()
+            .into();
         let witness_account = AccountRow {
             public_key: witness_pub_key,
             id_in_group: 0,
@@ -841,7 +884,9 @@ mod tests {
             witness_id: Default::default(),
             witness_signature: Default::default(),
         };
-        transaction.sign_as_witness(&mut witness_keypair.signing_key).unwrap();
+        transaction
+            .sign_as_witness(&mut witness_keypair.signing_key)
+            .unwrap();
 
         let sender_account = AccountRow {
             public_key: sender_pub_key,
@@ -882,7 +927,11 @@ mod tests {
 
         let witness_keypair1 = create_test_keypair();
         let mut witness_keypair2 = create_test_keypair();
-        let witness_pub_key = witness_keypair1.signing_key.verifying_key().to_bytes().into();
+        let witness_pub_key = witness_keypair1
+            .signing_key
+            .verifying_key()
+            .to_bytes()
+            .into();
         let witness_account = AccountRow {
             public_key: witness_pub_key,
             id_in_group: 0,
@@ -892,7 +941,9 @@ mod tests {
             witness_id: Default::default(),
             witness_signature: Default::default(),
         };
-        transaction.sign_as_witness(&mut witness_keypair2.signing_key).unwrap();
+        transaction
+            .sign_as_witness(&mut witness_keypair2.signing_key)
+            .unwrap();
 
         let sender_account = AccountRow {
             public_key: sender_pub_key,
@@ -909,7 +960,10 @@ mod tests {
 
         let result = transaction.verify(&account_chain, Some(&trx_chain));
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "invalid witnesses signature");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "invalid witnesses signature"
+        );
     }
 
     #[test]
@@ -935,7 +989,10 @@ mod tests {
 
         let result = transaction.verify_prev_hash(&trx_chain);
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "bad previous transaction hash");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "bad previous transaction hash"
+        );
     }
 
     #[test]
@@ -957,5 +1014,4 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().to_string(), "bad prev trxs hash");
     }
-
 }

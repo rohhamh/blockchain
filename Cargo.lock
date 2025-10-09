@@ -3232,6 +3232,7 @@ dependencies = [
  "rand 0.9.1",
  "serde",
  "serde_json",
+ "sha3",
  "tmpdir",
  "tokio",
  "tower-http",

@@ -1,2 +1,2 @@
-pub mod swarm;
 pub mod api;
+pub mod swarm;
